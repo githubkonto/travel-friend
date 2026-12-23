@@ -11,6 +11,7 @@ private final class FakeBackend: NavigationBackend {
     var updatedStops: [[Stop]] = []
     var started = 0, stopped = 0, freeDrives = 0
     var fails = false
+    var detour = 420.0
     var delay: Duration?
     // Along Omberg, past Alvastra, to Vadstena and Motala.
     let path = RoutePath(coordinates: [(58.235, 14.655), (58.290, 14.672), (58.345, 14.715), (58.446, 14.888), (58.538, 15.036)]
@@ -31,7 +32,7 @@ private final class FakeBackend: NavigationBackend {
         if fails { throw NavigationFailure.noRoute }
         updatedStops.append(stops)
     }
-    func travelTime(to stops: [Stop]) async throws -> TimeInterval { 2_000 + Double(stops.count - 1) * 420 }
+    func travelTime(to stops: [Stop]) async throws -> TimeInterval { 2_000 + Double(stops.count - 1) * detour }
 
     func drive(traveled: Double = 0, timeToTurn: TimeInterval = 600) {
         onEvent?(.vehicle(Vehicle(coordinate: path.coordinate(at: traveled), course: 10, speed: 22)))
@@ -105,6 +106,15 @@ private final class FakeBackend: NavigationBackend {
         await trip.acceptSuggestion()
         #expect(trip.suggestion == nil)
         #expect(backend.updatedStops.last?.map(\.name) == [name, "Motala"])
+    }
+
+    @Test func placesWithALongRealDetourAreNeverSuggested() async throws {
+        backend.detour = 960
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(trip.suggestion == nil)
     }
 
     @Test func noSuggestionCloseToATurn() async throws {

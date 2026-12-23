@@ -7,11 +7,14 @@ import TravelCore
 
 struct TripMap: View {
     @Environment(TripModel.self) private var trip
+    /// True once the user has moved the map by hand. Set it to false to go back to the car, or to the whole route.
+    @Binding var isMoved: Bool
     var select: (PlaceCandidate) -> Void
 
     var body: some View {
         if let backend = trip.backend as? MapboxBackend {
-            MapboxTripMap(backend: backend, places: trip.places, follows: trip.phase != .planning, select: select)
+            MapboxTripMap(backend: backend, places: trip.places, follows: trip.phase != .planning,
+                          hasCard: trip.suggestion != nil, isExploring: trip.phase == .exploring, isMoved: $isMoved, select: select)
         } else {
             #if DEBUG
             DemoMap()
@@ -25,52 +28,120 @@ private struct MapboxTripMap: UIViewRepresentable {
     private static let night = StyleURI(rawValue: "mapbox://styles/mapbox/navigation-night-v1") ?? .dark
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.verticalSizeClass) private var height
     var backend: MapboxBackend
     var places: [PlaceCandidate]
     var follows: Bool
+    var hasCard: Bool
+    var isExploring: Bool
+    @Binding var isMoved: Bool
     var select: (PlaceCandidate) -> Void
 
-    @MainActor final class Coordinator {
+    @MainActor final class Coordinator: NavigationMapViewDelegate {
         var pins: PointAnnotationManager?
         var shown: [Int64] = []
         var scheme: ColorScheme?
         var follows: Bool?
+        var hasCard: Bool?
+        var isWide: Bool?
+        var isMoved = false
+        var setMoved: (Bool) -> Void = { _ in }
         var routes: AnyCancellable?
+        var timing: Set<AnyCancelable> = []
+
+        func navigationMapViewUserDidStartInteraction(_ navigationMapView: NavigationMapView) { setMoved(true) }
+
+        /// Mapbox also stops following after some taps, without reporting them as an interaction.
+        func navigationMapView(_ navigationMapView: NavigationMapView, didChangeCameraState cameraState: NavigationCameraState) {
+            if cameraState == .idle, follows == true { setMoved(true) }
+        }
+
+        /// Shows the whole route while planning. When following the car, only the line changes and the camera is left alone.
+        func show(_ routes: NavigationRoutes?, in view: NavigationMapView) {
+            guard let routes else { return view.removeRoutes() }
+            if follows == true {
+                view.show(routes, routeAnnotationKinds: [.relativeDurationsOnAlternative])
+            } else {
+                // Not animated: a running animation would keep the camera from following a trip started at once.
+                view.showcase(routes, animated: false)
+                setMoved(false)
+            }
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// Traffic is shown on the route line only. On every street it hides the map.
+    private static func hideSurroundingTraffic(_ map: MapboxMap) {
+        for layer in map.allLayerIdentifiers where layer.id.hasPrefix("traffic-") {
+            guard !layer.id.contains("oneway"), !layer.id.contains("crossing") else { continue }
+            try? map.setLayerProperty(for: layer.id, property: "visibility", value: "none")
+        }
+    }
+
     func makeUIView(context: Context) -> NavigationMapView {
         let navigation = backend.provider.navigation()
         let view = NavigationMapView(
-            location: navigation.locationMatching.map(\.enhancedLocation).eraseToAnyPublisher(),
+            location: backend.locations.compactMap { $0 }.eraseToAnyPublisher(),
             routeProgress: navigation.routeProgress.map(\.?.routeProgress).eraseToAnyPublisher(),
             routeRefreshing: navigation.routeRefreshing,
             heading: navigation.heading,
             predictiveCacheManager: backend.provider.predictiveCacheManager)
+        // Mapbox's logo and credits must stay visible, so they sit above the bars at the bottom.
+        view.mapView.ornaments.options.compass.visibility = .hidden
+        view.mapView.ornaments.options.scaleBar.visibility = .hidden
         view.puckType = .puck2D(.navigationDefault)
         context.coordinator.pins = view.mapView.annotations.makePointAnnotationManager()
-        context.coordinator.routes = backend.plannedRoutes.receive(on: DispatchQueue.main).sink { [weak view] routes in
+        let state = context.coordinator
+        view.delegate = state
+        state.routes = backend.plannedRoutes.receive(on: DispatchQueue.main).sink { [weak view, weak state] routes in
             MainActor.assumeIsolated {
-                guard let view else { return }
-                if let routes { view.showcase(routes, animated: true) } else { view.removeRoutes() }
+                if let view { state?.show(routes, in: view) }
             }
         }
+        #if DEBUG
+        let start = Date.now
+        view.mapView.mapboxMap.onStyleLoaded.observeNext { _ in print("map: style after \(Date.now.timeIntervalSince(start)) s") }.store(in: &state.timing)
+        view.mapView.mapboxMap.onMapLoaded.observeNext { _ in print("map: ready after \(Date.now.timeIntervalSince(start)) s") }.store(in: &state.timing)
+        #endif
         return view
     }
 
     func updateUIView(_ view: NavigationMapView, context: Context) {
         let state = context.coordinator
+        state.setMoved = { if isMoved != $0 { isMoved = $0 } }
+        let resumes = state.isMoved && !isMoved
+        state.isMoved = isMoved
         if state.scheme != scheme {
             state.scheme = scheme
-            view.mapView.mapboxMap.loadStyle(scheme == .dark ? Self.night : Self.day)
+            view.mapView.mapboxMap.loadStyle(scheme == .dark ? Self.night : Self.day) { [weak view] _ in
+                MainActor.assumeIsolated { if let map = view?.mapView.mapboxMap { Self.hideSurroundingTraffic(map) } }
+            }
         }
-        if state.follows != follows {
+        let changesMode = state.follows != follows, isWide = height == .compact
+        if changesMode || state.hasCard != hasCard || state.isWide != isWide {
             state.follows = follows
-            // Room for the banner and the trip bar while driving, and for the list while planning.
-            view.viewportPadding = follows ? UIEdgeInsets(top: 190, left: 20, bottom: 130, right: 20)
-                : UIEdgeInsets(top: 110, left: 40, bottom: 580, right: 40)
-            if follows { view.navigationCamera.update(cameraState: .following) }
+            state.hasCard = hasCard
+            state.isWide = isWide
+            // Keeps the car clear of the banner, the trip bar and the suggestion, and routes clear of the list.
+            let bottom: CGFloat = follows ? (hasCard && !isWide ? 330 : 130) : 580
+            view.viewportPadding = isWide ? (hasCard ? UIEdgeInsets(top: 110, left: 20, bottom: 110, right: 390) : UIEdgeInsets(top: 30, left: 400, bottom: 40, right: 40))
+                : UIEdgeInsets(top: follows ? 190 : 110, left: follows ? 20 : 40, bottom: bottom, right: follows ? 20 : 40)
+            // Without a route Mapbox centres the car and ignores the padding, which puts it behind the card on a turned phone.
+            if let source = view.navigationCamera.viewportDataSource as? MobileViewportDataSource {
+                let movesCar = isWide && hasCard && isExploring
+                source.options.followingCameraOptions.paddingUpdatesAllowed = !movesCar
+                if movesCar { source.currentNavigationCameraOptions.followingCamera.padding = view.viewportPadding }
+            }
+            // On a turned phone the trip bar is to the left and the suggestion to the right.
+            view.mapView.ornaments.options.logo.margins = CGPoint(x: 12, y: isWide ? 84 : bottom - 24)
+            view.mapView.ornaments.options.attributionButton.margins = CGPoint(x: 12, y: isWide ? (hasCard ? 213 : 4) : bottom - 24)
+        }
+        if follows, changesMode || resumes {
+            view.mapView.camera.cancelAnimations()
+            view.navigationCamera.update(cameraState: .following)
+        } else if resumes, let routes = backend.plannedRoutes.value {
+            state.show(routes, in: view)
         }
         let ids = places.map(\.id)
         guard state.shown != ids else { return }

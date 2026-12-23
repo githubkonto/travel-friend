@@ -5,6 +5,7 @@ import TravelCore
 struct PlanView: View {
     @Environment(TripModel.self) private var trip
     @Environment(\.colorScheme) private var scheme
+    @Binding var mapIsMoved: Bool
     var select: (PlaceCandidate) -> Void
 
     var body: some View {
@@ -12,6 +13,9 @@ struct PlanView: View {
             HStack {
                 RoundButton(symbol: "xmark", label: "Avbryt") { trip.cancelPlan() }
                 Spacer()
+                if mapIsMoved, !trip.routes.isEmpty {
+                    MapResetButton("Visa hela rutten", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill") { mapIsMoved = false }
+                }
             }
             .padding(Theme.spacing)
             Spacer(minLength: 160)

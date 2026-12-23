@@ -51,6 +51,12 @@ import Testing
         #expect(s.update(now: 5, timeToTurn: nil, candidates: [candidate(1)])?.id == 1)
     }
 
+    @Test func longDetoursAreNotShownLive() {
+        var s = SuggestionScheduler()
+        #expect(s.update(now: 0, timeToTurn: nil, candidates: [candidate(1, detour: 960)]) == nil)
+        #expect(s.update(now: 1, timeToTurn: nil, candidates: [candidate(1, detour: 960), candidate(2, detour: 500)])?.id == 2)
+    }
+
     @Test func weakPlacesAreNotShownLive() {
         var s = SuggestionScheduler()
         #expect(s.update(now: 0, timeToTurn: nil, candidates: [candidate(1, score: 0.2)]) == nil)

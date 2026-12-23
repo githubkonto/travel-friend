@@ -11,7 +11,10 @@ final class MapboxBackend: NavigationBackend {
 
     let provider: MapboxNavigationProvider
     let plannedRoutes = CurrentValueSubject<NavigationRoutes?, Never>(nil)
-    private let permission = CLLocationManager()
+    /// Where the car is, also when no trip is running.
+    let locations = CurrentValueSubject<CLLocation?, Never>(nil)
+    private let phone = PhoneLocation()
+    private let isSimulated: Bool
     private var allRoutes: NavigationRoutes?
     private var subscriptions: Set<AnyCancellable> = []
     private var routeID: RouteId?
@@ -23,15 +26,21 @@ final class MapboxBackend: NavigationBackend {
         return token.hasPrefix("pk.") && !token.contains("replace-me")
     }
 
-    init(simulated: Bool) {
+    init(simulatedFrom origin: CLLocation? = nil) {
+        isSimulated = origin != nil
         provider = MapboxNavigationProvider(coreConfig: CoreConfig(
-            locationSource: simulated ? .simulation(initialLocation: CLLocation(latitude: 59.3303, longitude: 18.0586)) : .live,
+            locationSource: origin.map { .simulation(initialLocation: $0) } ?? .live,
             locale: Locale(identifier: "sv_SE"),
             disableBackgroundTrackingLocation: false,
             ttsConfig: .localOnly
         ))
-        permission.requestWhenInUseAuthorization()
         subscribe()
+        if let origin {
+            locations.send(origin)
+        } else {
+            phone.onUpdate = { [weak self] in self?.reportIdle($0) }
+            phone.start()
+        }
     }
 
     private var navigation: NavigationController { provider.navigation() }
@@ -44,7 +53,7 @@ final class MapboxBackend: NavigationBackend {
             MainActor.assumeIsolated { if let progress = state?.routeProgress { self?.report(progress) } }
         }.store(in: &subscriptions)
         navigation.voiceInstructions.receive(on: DispatchQueue.main).sink { [weak self] state in
-            MainActor.assumeIsolated { self?.onEvent?(.spoken(state.spokenInstruction.text)) }
+            MainActor.assumeIsolated { self?.onEvent?(.spoken(RoadText.spoken(state.spokenInstruction.text))) }
         }.store(in: &subscriptions)
         navigation.waypointsArrival.receive(on: DispatchQueue.main).sink { [weak self] status in
             MainActor.assumeIsolated {
@@ -56,6 +65,7 @@ final class MapboxBackend: NavigationBackend {
 
     private func report(_ state: MapMatchingState) {
         let location = state.enhancedLocation
+        locations.send(location)
         onEvent?(.vehicle(Vehicle(
             coordinate: Coordinate(location.coordinate),
             course: location.course >= 0 ? location.course : nil,
@@ -71,7 +81,9 @@ final class MapboxBackend: NavigationBackend {
             legStart = []
             for leg in progress.route.legs {
                 legStart.append(steps.count)
-                steps += leg.steps.map { Self.guidanceStep($0, destination: leg.destination?.name) }
+                steps += leg.steps.indices.map { index in
+                    Self.guidanceStep(leg.steps[index], next: leg.steps.dropFirst(index + 1).first, destination: leg.destination?.name)
+                }
             }
             if let path = Self.path(progress.route) { onEvent?(.route(path)) }
         }
@@ -85,6 +97,13 @@ final class MapboxBackend: NavigationBackend {
             distanceTraveled: progress.distanceTraveled)))
     }
 
+    /// The phone's own location is used between trips, since Mapbox bills every started free drive.
+    private func reportIdle(_ location: CLLocation) {
+        locations.send(location)
+        onEvent?(.vehicle(Vehicle(coordinate: Coordinate(location.coordinate), course: location.course >= 0 ? location.course : nil,
+                                  speed: max(0, location.speed))))
+    }
+
     // MARK: Planning
 
     func planRoutes(to stops: [Stop]) async throws -> [RouteOption] {
@@ -93,7 +112,7 @@ final class MapboxBackend: NavigationBackend {
         plannedRoutes.send(routes)
         return ([routes.mainRoute.route] + routes.alternativeRoutes.map(\.route)).enumerated().compactMap { index, route in
             Self.path(route).map {
-                RouteOption(id: index, name: route.legs.map(\.name).filter { !$0.isEmpty }.joined(separator: ", "),
+                RouteOption(id: index, name: RoadText.route(route.legs.map(\.name).joined(separator: ",")),
                             path: $0, distance: route.distance, duration: route.expectedTravelTime)
             }
         }
@@ -114,7 +133,7 @@ final class MapboxBackend: NavigationBackend {
     }
 
     private func calculate(_ stops: [Stop], alternatives: Bool) async throws -> NavigationRoutes {
-        guard let location = navigation.currentLocationMatching?.enhancedLocation ?? permission.location else {
+        guard let location = locations.value else {
             throw NavigationFailure.noPosition
         }
         var origin = Waypoint(coordinate: location.coordinate)
@@ -133,11 +152,13 @@ final class MapboxBackend: NavigationBackend {
 
     func startGuidance() throws {
         guard let routes = plannedRoutes.value else { throw NavigationFailure.noRoute }
+        phone.stop()
         provider.tripSession().startActiveGuidance(with: routes, startLegIndex: 0)
     }
 
     func startFreeDrive() {
         clearPlan()
+        phone.stop()
         provider.tripSession().startFreeDrive()
     }
 
@@ -150,6 +171,7 @@ final class MapboxBackend: NavigationBackend {
         routeID = nil
         clearPlan()
         provider.tripSession().setToIdle()
+        if !isSimulated { phone.start() }
     }
 
     // MARK: Conversion
@@ -159,11 +181,16 @@ final class MapboxBackend: NavigationBackend {
         return RoutePath(coordinates: shape.coordinates.map(Coordinate.init), duration: route.expectedTravelTime)
     }
 
-    private static func guidanceStep(_ step: RouteStep, destination: String?) -> GuidanceStep {
-        var road = step.names?.first ?? step.codes?.first ?? ""
+    private static func guidanceStep(_ step: RouteStep, next: RouteStep?, destination: String?) -> GuidanceStep {
+        var road = RoadText.road(names: step.names ?? [], codes: step.codes ?? [])
+        // Inside a roundabout there is no name; the road that matters is the one it leads to.
+        if [.takeRoundabout, .takeRotary].contains(step.maneuverType), let next {
+            road = RoadText.road(names: next.names ?? [], codes: next.codes ?? [])
+        }
+        let towards = (step.destinations ?? []).lazy.map(RoadText.clean).first { !$0.isEmpty }
         if step.maneuverType == .arrive {
             road = destination ?? ""
-        } else if let towards = step.destinations?.first, step.maneuverType == .takeOffRamp || road.isEmpty {
+        } else if let towards, step.maneuverType == .takeOffRamp || road.isEmpty {
             road = road.isEmpty ? String(localized: "Mot \(towards)") : String(localized: "\(road) mot \(towards)")
         }
         if let exit = step.exitIndex {
@@ -172,6 +199,28 @@ final class MapboxBackend: NavigationBackend {
         return GuidanceStep(maneuver: step.maneuverType.rawValue, modifier: step.maneuverDirection?.rawValue, road: road,
                             distance: step.distance, duration: step.expectedTravelTime)
     }
+}
+
+@MainActor
+private final class PhoneLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
+    var onUpdate: ((CLLocation) -> Void)?
+    private let manager = CLLocationManager()
+
+    func start() {
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.distanceFilter = 10
+        manager.requestWhenInUseAuthorization()
+        manager.startUpdatingLocation()
+    }
+
+    func stop() { manager.stopUpdatingLocation() }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        if let last = locations.last { onUpdate?(last) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
 
 extension Coordinate {

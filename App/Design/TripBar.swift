@@ -10,7 +10,7 @@ struct TripBar: View {
 
     var body: some View {
         HStack {
-            item(arrival.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "sv_SE"))), "Framme")
+            item(TravelFormat.clock(arrival), "Framme")
             item(TravelFormat.duration(timeLeft), "Kvar")
             item(TravelFormat.distance(distanceLeft), "Sträcka")
         }

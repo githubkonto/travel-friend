@@ -18,6 +18,8 @@ public struct SuggestionConfig: Sendable, Equatable {
 
     // Live timing
     public var minimumLiveScore = 0.4
+    /// Shorter than before a trip: changing plans on the road should be easy.
+    public var maximumLiveDetour: TimeInterval = 10 * 60
     public var earliestNotice: TimeInterval = 5 * 60
     public var latestNotice: TimeInterval = 3 * 60
     public var displayDuration: TimeInterval = 20

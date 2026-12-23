@@ -6,6 +6,7 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var isSearching = false
     @State private var showsSettings = false
+    @Binding var mapIsMoved: Bool
 
     var body: some View {
         VStack {
@@ -14,6 +15,7 @@ struct HomeView: View {
                 RoundButton(symbol: "gearshape.fill", label: "Inställningar") { showsSettings = true }
             }
             Spacer()
+            if mapIsMoved { MapResetButton("Centrera", symbol: "location.fill") { mapIsMoved = false }.padding(.bottom, 4) }
             VStack(spacing: 12) {
                 if trip.problem == .noPlaces {
                     Label("Platserna kunde inte läsas in", systemImage: "exclamationmark.triangle.fill").font(.subheadline)

@@ -8,13 +8,14 @@ struct DriveView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var showsPlaces = false
     @State private var asksPassenger = false
+    @Binding var mapIsMoved: Bool
     var select: (PlaceCandidate) -> Void
 
     var body: some View {
         Group {
             if height == .compact {
                 HStack(alignment: .top, spacing: Theme.spacing) {
-                    VStack { top; Spacer(); bar }.frame(maxWidth: 380)
+                    VStack { top; Spacer(); center; bar }.frame(maxWidth: 380)
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing) { HStack(alignment: .top) { speed; buttons }; Spacer(); card }.frame(maxWidth: 380)
                 }
@@ -23,6 +24,7 @@ struct DriveView: View {
                     top
                     HStack(alignment: .top) { speed; Spacer(); buttons }
                     Spacer()
+                    center
                     card
                     bar
                 }
@@ -88,6 +90,10 @@ struct DriveView: View {
             .background(Theme.surface(scheme), in: .rect(cornerRadius: 18, style: .continuous))
             .shadow(color: .black.opacity(0.2), radius: 8, y: 2)
         }
+    }
+
+    @ViewBuilder private var center: some View {
+        if mapIsMoved { MapResetButton("Centrera", symbol: "location.north.fill") { mapIsMoved = false } }
     }
 
     private var buttons: some View {

@@ -2,6 +2,12 @@ import Foundation
 
 /// Short distances and times for glancing at. Swedish units and decimal comma.
 public enum TravelFormat {
+    /// Time of day as "15:01".
+    public static func clock(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
     public static func distance(_ meters: Double) -> String {
         let m = max(0, meters)
         switch m {

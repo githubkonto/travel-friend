@@ -33,6 +33,8 @@ final class TripModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var planSearch: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
+    /// Detours confirmed by the router during this trip. nil means it could not answer.
+    @ObservationIgnored private var confirmedDetours: [Int64: TimeInterval?] = [:]
     /// Changes when a trip starts or ends, so late answers for an old trip are ignored.
     @ObservationIgnored private var trip = 0
 
@@ -214,6 +216,7 @@ final class TripModel {
         guidance = nil; suggestion = nil; path = nil; problem = nil
         isPassenger = false
         isLoading = false
+        confirmedDetours = [:]
     }
 
     private func beginLiveSuggestions() {
@@ -248,10 +251,34 @@ final class TripModel {
                                                               minimumScore: minimum, categories: categories)) ?? []
         }.value
         guard current == trip, !Task.isCancelled else { return }
-        candidates = found.filter { !added.contains($0.id) }
+        candidates = found.filter { !added.contains($0.id) }.map(withConfirmedDetour)
         places = SuggestionRanker(config: config).top(12, of: candidates)
-        let upcoming = candidates.filter { $0.timeAhead <= config.earliestNotice + 120 && $0.place.score >= config.minimumLiveScore }
-        Task(priority: .utility) { await PictureLoader.prefetch(SuggestionRanker(config: config).top(3, of: upcoming).map(\.place)) }
+        let upcoming = SuggestionRanker(config: config).top(3, of: candidates.filter {
+            $0.timeAhead <= config.earliestNotice + 120 && $0.timeAhead >= config.latestNotice
+                && $0.detour <= config.maximumLiveDetour && $0.place.score >= config.minimumLiveScore
+        })
+        Task(priority: .utility) { await PictureLoader.prefetch(upcoming.map(\.place)) }
+        await confirmDetours(upcoming)
+    }
+
+    /// Asks the router before a place is suggested, since a road can be much longer than the straight line.
+    private func confirmDetours(_ upcoming: [PlaceCandidate]) async {
+        let current = trip
+        for candidate in upcoming where confirmedDetours[candidate.id] == nil {
+            guard phase == .driving, let baseline = guidance?.durationRemaining else { return }
+            let detour = await exactDetour(candidate, baseline: baseline)
+            guard current == trip else { return }
+            confirmedDetours.updateValue(detour, forKey: candidate.id)
+        }
+        candidates = candidates.map(withConfirmedDetour)
+    }
+
+    private func withConfirmedDetour(_ candidate: PlaceCandidate) -> PlaceCandidate {
+        guard let answer = confirmedDetours[candidate.id], let detour = answer else { return candidate }
+        var candidate = candidate
+        candidate.detour = detour
+        candidate.detourIsExact = true
+        return candidate
     }
 
     private func updateSuggestion() {
@@ -261,19 +288,14 @@ final class TripModel {
         }
         // Until the first guidance update we do not know how close the next turn is.
         if phase == .driving, guidance == nil { return }
-        let shown = scheduler.update(now: now, timeToTurn: phase == .driving ? guidance?.stepDurationRemaining : nil, candidates: candidates)
+        // On a trip, wait for the real detour. Without an answer, for example offline, the estimate has to do.
+        let ready = phase == .driving ? candidates.filter { confirmedDetours[$0.id] != nil } : candidates
+        let shown = scheduler.update(now: now, timeToTurn: phase == .driving ? guidance?.stepDurationRemaining : nil, candidates: ready)
         guard shown?.id != suggestion?.id else { return }
         suggestion = shown
         guard let shown else { return }
         if settings.spokenSuggestions, settings.voice {
             speech.saySuggestion(String(localized: "Snart: \(shown.place.name)."))
-        }
-        guard phase == .driving, let baseline = guidance?.durationRemaining else { return }
-        Task {
-            if let detour = await exactDetour(shown, baseline: baseline), suggestion?.id == shown.id {
-                suggestion?.detour = detour
-                suggestion?.detourIsExact = true
-            }
         }
     }
 
@@ -285,6 +307,10 @@ final class TripModel {
 
     private func setDetour(_ detour: TimeInterval, for id: Int64) {
         guard let index = places.firstIndex(where: { $0.id == id }) else { return }
+        if detour > config.maximumDetour, !isAdded(places[index].place) {
+            places.remove(at: index)
+            return
+        }
         places[index].detour = detour
         places[index].detourIsExact = true
     }

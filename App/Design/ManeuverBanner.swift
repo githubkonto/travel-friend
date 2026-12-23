@@ -83,13 +83,14 @@ struct ManeuverBanner: View {
                 .font(.system(size: 18, weight: .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .layoutPriority(1)
             Spacer(minLength: 8)
             Text(TravelFormat.distance(item.distance))
                 .font(.system(size: 17))
                 .foregroundStyle(.white.opacity(0.75))
+                .fixedSize()
             Text(TravelFormat.duration(item.time))
                 .font(.system(size: 19, weight: .bold, design: .rounded))
+                .fixedSize()
                 .frame(minWidth: 62, alignment: .trailing)
         }
         .monospacedDigit()
@@ -100,6 +101,12 @@ struct ManeuverBanner: View {
 
     private func road(_ step: GuidanceStep) -> String {
         if !step.road.isEmpty { return step.road }
-        return step.maneuver == "arrive" ? String(localized: "Du är framme") : String(localized: "Fortsätt")
+        if step.maneuver == "arrive" { return String(localized: "Du är framme") }
+        let modifier = step.modifier ?? ""
+        let turns = ["turn", "end of road"].contains(step.maneuver)
+        if modifier == "uturn" { return String(localized: "Gör en U-sväng") }
+        if modifier.contains("left") { return turns ? String(localized: "Sväng vänster") : String(localized: "Håll vänster") }
+        if modifier.contains("right") { return turns ? String(localized: "Sväng höger") : String(localized: "Håll höger") }
+        return String(localized: "Fortsätt")
     }
 }

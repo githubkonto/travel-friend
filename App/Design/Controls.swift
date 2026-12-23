@@ -44,6 +44,32 @@ struct RoundButton: View {
     }
 }
 
+/// Appears when the user has moved the map, and brings it back to the car or the route.
+struct MapResetButton: View {
+    var title: LocalizedStringKey
+    var symbol: String
+    var action: () -> Void
+
+    init(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) {
+        self.title = title; self.symbol = symbol; self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 22)
+                .frame(minHeight: Theme.driveTarget)
+                .background(Theme.banner, in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.25)) }
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+        }
+        .buttonStyle(.plain)
+        .transition(.scale(scale: 0.9).combined(with: .opacity))
+    }
+}
+
 extension View {
     func panel(_ scheme: ColorScheme) -> some View {
         background(Theme.surface(scheme))

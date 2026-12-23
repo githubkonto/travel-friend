@@ -8,6 +8,8 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 2. `brew install xcodegen osmium-tool`
 3. Copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig` and paste your public Mapbox token (`pk.…`) from
    <https://console.mapbox.com/account/access-tokens/>. No secret token is needed.
+   To run on an iPhone, also set `DEVELOPMENT_TEAM` there. A team or build setting chosen in Xcode is lost the next time
+   `xcodegen` runs; settings for everyone belong in `project.yml`.
 4. `xcodegen && open TravelFriend.xcodeproj`
 
 ## Layout
@@ -25,7 +27,8 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 - Trip logic: `xcodebuild test -project TravelFriend.xcodeproj -scheme TravelFriend -destination 'platform=iOS Simulator,name=iPhone 18 Pro'`
 
 Launch arguments in debug builds: `-demo` runs a scripted drive without Mapbox, with `-screen plan|detail|drive|explore`,
-`-pace <times faster>` and `-landscape YES`. `-simulate` uses Mapbox with a simulated car.
+`-pace <times faster>` and `-landscape YES`. `-simulateFrom <lat,lon>` uses Mapbox with a simulated car, with `-goal <lat,lon>`
+and `-goalName <name>` for the destination.
 
 Preview suggestions along a rough route:
 

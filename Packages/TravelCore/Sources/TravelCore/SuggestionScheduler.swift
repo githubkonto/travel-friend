@@ -33,7 +33,7 @@ public struct SuggestionScheduler: Sendable {
         let next = candidates
             .filter {
                 $0.timeAhead >= config.latestNotice && $0.timeAhead <= config.earliestNotice
-                    && $0.detour <= config.maximumDetour && $0.place.score >= config.minimumLiveScore
+                    && $0.detour <= config.maximumLiveDetour && $0.place.score >= config.minimumLiveScore
                     && !shownIDs.contains($0.id)
             }
             .max { (ranker.value(of: $0), $1.id) < (ranker.value(of: $1), $0.id) }

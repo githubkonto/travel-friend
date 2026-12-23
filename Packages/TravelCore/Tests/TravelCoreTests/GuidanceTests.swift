@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TravelCore
 
@@ -32,8 +33,27 @@ import Testing
         #expect(next.map(\.distance) == [100, 400])
     }
 
+    @Test func leavingARoundaboutIsOnlyShownInsideIt() {
+        let steps = [GuidanceStep(maneuver: "depart", road: "A", distance: 500, duration: 50),
+                     GuidanceStep(maneuver: "roundabout", road: "B", distance: 30, duration: 5),
+                     GuidanceStep(maneuver: "exit roundabout", road: "B", distance: 1_000, duration: 60),
+                     GuidanceStep(maneuver: "turn", road: "C", distance: 10, duration: 1)]
+        let before = upcomingManeuvers(steps: steps, currentIndex: 0, distanceRemaining: 100, durationRemaining: 10, count: 3)
+        #expect(before.map(\.step.road) == ["B", "C"])
+        #expect(before.map(\.time) == [10, 75])
+        let inside = upcomingManeuvers(steps: steps, currentIndex: 1, distanceRemaining: 10, durationRemaining: 2, count: 3)
+        #expect(inside.map(\.step.maneuver) == ["exit roundabout", "turn"])
+    }
+
     @Test(arguments: [(42.0, "40 m"), (320, "300 m"), (980, "1 km"), (1_240, "1,2 km"), (9_960, "10 km"), (12_400, "12 km")])
     func distances(meters: Double, text: String) { #expect(TravelFormat.distance(meters) == text) }
+
+    @Test func clockAlwaysHasTwoDigits() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        #expect(TravelFormat.clock(Date(timeIntervalSince1970: 54_060), calendar: utc) == "15:01")
+        #expect(TravelFormat.clock(Date(timeIntervalSince1970: 300), calendar: utc) == "00:05")
+    }
 
     @Test(arguments: [(24.0, "20 s"), (58, "1 min"), (359, "6 min"), (3_600, "1 tim"), (3_930, "1 tim 6 min")])
     func durations(seconds: Double, text: String) { #expect(TravelFormat.duration(seconds) == text) }

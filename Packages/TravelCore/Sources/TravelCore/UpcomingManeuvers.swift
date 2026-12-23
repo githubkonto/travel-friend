@@ -31,8 +31,11 @@ public func upcomingManeuvers(steps: [GuidanceStep], currentIndex: Int, distance
     var distance = max(0, distanceRemaining), time = max(0, durationRemaining)
     var result: [UpcomingManeuver] = []
     for index in steps.indices.dropFirst(currentIndex + 1) where result.count < count {
-        // Leaving a stop on the way is not a turn, but its road still counts towards the next one.
-        if steps[index].maneuver != "depart" {
+        // Leaving a stop is not a turn, and leaving a roundabout is part of entering it unless the car is already
+        // inside. Their roads still count towards the next turn.
+        let kind = steps[index].maneuver
+        let insideRoundabout = index == currentIndex + 1
+        if kind != "depart", !["exit roundabout", "exit rotary"].contains(kind) || insideRoundabout {
             result.append(UpcomingManeuver(id: index, step: steps[index], distance: distance, time: time))
         }
         distance += steps[index].distance

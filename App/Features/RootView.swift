@@ -4,18 +4,21 @@ import TravelCore
 struct RootView: View {
     @Environment(TripModel.self) private var trip
     @State private var selected: PlaceCandidate?
+    @State private var mapIsMoved = false
 
     var body: some View {
         ZStack {
-            TripMap(select: { selected = $0 }).ignoresSafeArea()
+            TripMap(isMoved: $mapIsMoved, select: { selected = $0 }).ignoresSafeArea()
             switch trip.phase {
-            case .home: HomeView()
-            case .planning: PlanView(select: { selected = $0 })
-            case .driving, .exploring: DriveView(select: { selected = $0 })
+            case .home: HomeView(mapIsMoved: $mapIsMoved)
+            case .planning: PlanView(mapIsMoved: $mapIsMoved, select: { selected = $0 })
+            case .driving, .exploring: DriveView(mapIsMoved: $mapIsMoved, select: { selected = $0 })
             case .arrived: ArrivedView()
             }
         }
         .animation(.snappy(duration: 0.3), value: trip.phase)
+        .animation(.snappy(duration: 0.2), value: mapIsMoved)
+        .onChange(of: trip.phase) { mapIsMoved = false }
         .sheet(item: $selected) { PlaceDetailView(candidate: $0) }
         #if DEBUG
         .task { await openDemoScreen() }
@@ -24,20 +27,21 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// `-screen plan|detail|drive|explore` opens a screen directly in demo mode, for screenshots.
+    /// `-screen plan|detail|drive|explore` opens a screen directly, for screenshots and simulated drives.
     /// Add `-landscape YES` to turn the phone.
     private func openDemoScreen() async {
-        guard trip.backend is DemoBackend, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
+        guard let screen = UserDefaults.standard.string(forKey: "screen") else { return }
         if UserDefaults.standard.bool(forKey: "landscape") {
             (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
         }
-        let motala = Stop(name: "Motala", coordinate: Coordinate(latitude: 58.538, longitude: 15.036))
+        let goal = Stop(name: UserDefaults.standard.string(forKey: "goalName") ?? "Motala",
+                        coordinate: TravelFriendApp.launchCoordinate("goal") ?? Coordinate(latitude: 58.538, longitude: 15.036))
         switch screen {
-        case "plan": await trip.plan(to: motala)
-        case "drive": await trip.plan(to: motala); trip.startTrip()
+        case "plan": await trip.plan(to: goal)
+        case "drive": await trip.plan(to: goal); trip.startTrip()
         case "explore": trip.startExploring()
         case "detail":
-            await trip.plan(to: motala)
+            await trip.plan(to: goal)
             try? await Task.sleep(for: .seconds(2))
             selected = trip.places.first { $0.place.imageFile != nil }
         default: break

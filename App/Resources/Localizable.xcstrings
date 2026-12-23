@@ -96,6 +96,9 @@
     "ca %@ omväg" : {
 
     },
+    "Centrera" : {
+
+    },
     "Djurpark" : {
 
     },
@@ -141,10 +144,19 @@
     "Glass" : {
 
     },
+    "Gör en U-sväng" : {
+
+    },
     "Grotta" : {
 
     },
     "Gruva" : {
+
+    },
+    "Håll höger" : {
+
+    },
+    "Håll vänster" : {
 
     },
     "Hastighetsgräns %lld" : {
@@ -330,6 +342,12 @@
     "Sträcka" : {
 
     },
+    "Sväng höger" : {
+
+    },
+    "Sväng vänster" : {
+
+    },
     "Ta bort stopp" : {
 
     },
@@ -361,6 +379,9 @@
 
     },
     "Vi hittar inte din position. Kontrollera platstjänster." : {
+
+    },
+    "Visa hela rutten" : {
 
     },
     "Visa platser inom" : {

@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import TravelCore
 
@@ -15,13 +16,21 @@ struct TravelFriendApp: App {
         if arguments.contains("-demo") {
             backend = DemoBackend(pace: max(1, UserDefaults.standard.double(forKey: "pace")))
         } else if MapboxBackend.hasToken {
-            backend = MapboxBackend(simulated: arguments.contains("-simulate"))
+            backend = MapboxBackend(simulatedFrom: Self.launchCoordinate("simulateFrom").map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) })
         }
         #else
-        if MapboxBackend.hasToken { backend = MapboxBackend(simulated: false) }
+        if MapboxBackend.hasToken { backend = MapboxBackend() }
         #endif
         _trip = State(initialValue: backend.map { TripModel(backend: $0, settings: settings, database: database) })
     }
+
+    #if DEBUG
+    /// Reads a launch argument such as `-simulateFrom 59.33,18.06`.
+    static func launchCoordinate(_ name: String) -> Coordinate? {
+        let parts = (UserDefaults.standard.string(forKey: name) ?? "").split(separator: ",").compactMap { Double($0) }
+        return parts.count == 2 ? Coordinate(latitude: parts[0], longitude: parts[1]) : nil
+    }
+    #endif
 
     var body: some Scene {
         WindowGroup {
