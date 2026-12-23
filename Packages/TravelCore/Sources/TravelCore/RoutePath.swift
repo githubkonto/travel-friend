@@ -68,6 +68,16 @@ public struct RoutePath: Sendable {
         project(point, segments: 0..<(coordinates.count - 1))
     }
 
+    /// Where the car is on the route, looked for only near where it should be. Right also when the route passes the same road twice.
+    /// - Returns: nil when the car is not on the route there.
+    public func position(of point: Coordinate, near distance: Double, within reach: Double = 5_000, width: Double = 100) -> Double? {
+        let first = max(0, (cumulative.firstIndex { $0 >= distance - reach } ?? 0) - 1)
+        let last = cumulative.lastIndex { $0 <= distance + reach } ?? 0
+        guard first < min(last + 1, coordinates.count - 1) else { return nil }
+        let hit = project(point, segments: first..<min(last + 1, coordinates.count - 1))
+        return hit.offset <= width ? hit.distanceAlong : nil
+    }
+
     public func coordinate(at distance: Double) -> Coordinate {
         let d = min(max(0, distance), length)
         var low = 0, high = cumulative.count - 1

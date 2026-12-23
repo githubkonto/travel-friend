@@ -13,14 +13,31 @@ final class AppSettings {
     var voice: Bool { didSet { store.set(voice, forKey: "voice") } }
     var spokenSuggestions: Bool { didSet { store.set(spokenSuggestions, forKey: "spokenSuggestions") } }
 
+    var roadWarnings: Bool { didSet { store.set(roadWarnings, forKey: "roadWarnings") } }
+    var speedCameraWarnings: Bool { didSet { store.set(speedCameraWarnings, forKey: "speedCameraWarnings") } }
+    var spokenWarnings: Bool { didSet { store.set(spokenWarnings, forKey: "spokenWarnings") } }
+    var cameraPictures: CameraPictures { didSet { store.set(cameraPictures.rawValue, forKey: "cameraPictures") } }
+
+    /// When to show pictures from road cameras: at every camera, or only where the road may be difficult.
+    enum CameraPictures: String { case always, whenNeeded }
+
     @ObservationIgnored private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
         self.store = store
         upcomingTurns = min(max(store.integer(forKey: "upcomingTurns"), 0), Self.maximumUpcomingTurns)
         categories = (store.stringArray(forKey: "categories")).map { Set($0.compactMap(PlaceCategory.init)) } ?? Set(PlaceCategory.allCases)
-        liveSuggestions = store.object(forKey: "liveSuggestions") as? Bool ?? true
-        voice = store.object(forKey: "voice") as? Bool ?? true
+        liveSuggestions = store.isOn("liveSuggestions")
+        voice = store.isOn("voice")
         spokenSuggestions = store.bool(forKey: "spokenSuggestions")
+        roadWarnings = store.isOn("roadWarnings")
+        speedCameraWarnings = store.isOn("speedCameraWarnings")
+        spokenWarnings = store.isOn("spokenWarnings")
+        cameraPictures = store.string(forKey: "cameraPictures").flatMap(CameraPictures.init) ?? .whenNeeded
     }
+}
+
+private extension UserDefaults {
+    /// On until it is turned off. Launch arguments such as `-voice NO` also work.
+    func isOn(_ key: String) -> Bool { object(forKey: key) == nil || bool(forKey: key) }
 }

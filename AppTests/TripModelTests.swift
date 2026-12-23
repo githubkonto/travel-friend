@@ -228,3 +228,127 @@ private final class FakeBackend: NavigationBackend {
         #expect(trip.stops.isEmpty && backend.stopped == 1)
     }
 }
+
+/// Road information under the test's control: a serious accident between Alvastra and Vadstena.
+private final class FakeRoadSource: RoadSource, @unchecked Sendable {
+    var failing: Set<RoadFeed> = []
+
+    func saved(_ feed: RoadFeed) async -> (data: Data, date: Date)? { nil }
+    func fetch(_ feed: RoadFeed) async throws -> Data {
+        if failing.contains(feed) { throw URLError(.notConnectedToInternet) }
+        let now = Date.now.formatted(.iso8601)
+        // A stretch of the road used in the tests, between its third and fourth points.
+        let line = "LINESTRING (14.715 58.345, 14.888 58.446)"
+        let (type, item) = switch feed {
+        case .weather: ("WeatherMeasurepoint", #"{"Id":"1","Geometry":{"WGS84":"POINT (14.672 58.290)"},"Observation":{"Sample":"\#(now)","Surface":{"Temperature":{"Value":-2}}}}"#)
+        case .incidents: ("Situation", #"{"Id":"1","Deviation":[{"MessageCode":"Olycka","MessageTypeValue":"Accident","MessageCodeValue":"accident","SeverityCode":5,"StartTime":"\#(now)","Geometry":{"Line":{"WGS84":"\#(line)"}}}]}"#)
+        case .conditions: ("RoadCondition", #"{"Id":"1","ConditionCode":1}"#)
+        case .stretchLines: ("RoadCondition", #"{"Id":"1","Geometry":{"WGS84":"LINESTRING (14.672 58.290, 14.715 58.345, 14.888 58.446)"}}"#)
+        case .cameras: ("Camera", "")
+        case .speedCameras: ("TrafficSafetyCamera", #"{"Id":"1","Bearing":200,"Geometry":{"WGS84":"POINT (14.672 58.290)"}}"#)
+        case .warnings: ("", "")
+        }
+        return Data((feed == .warnings ? "[]" : #"{"RESPONSE":{"RESULT":[{"\#(type)":[\#(item)]}]}}"#).utf8)
+    }
+}
+
+@MainActor @Suite(.serialized) struct RoadTests {
+    private let backend = FakeBackend()
+    private let source = FakeRoadSource()
+    private let settings: AppSettings
+    private let trip: TripModel
+    private let motala = Stop(name: "Motala", coordinate: Coordinate(latitude: 58.538, longitude: 15.036))
+    private var road: RoadModel { trip.road }
+
+    init() {
+        let store = UserDefaults(suiteName: "roadTests")!
+        store.removePersistentDomain(forName: "roadTests")
+        store.set(false, forKey: "voice")
+        settings = AppSettings(store: store)
+        trip = TripModel(backend: backend, settings: settings, database: Bundle.main.url(forResource: "places", withExtension: "sqlite"), road: RoadModel(source: source))
+    }
+
+    private func wait(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(condition())
+    }
+
+    @Test func thePlanShowsWhatIsOnTheRoad() async throws {
+        await trip.plan(to: motala)
+        try await wait { !road.overview.incidents.isEmpty && !road.overview.weather.isEmpty && !road.overview.speedCameras.isEmpty }
+        #expect(road.missing.isEmpty && !road.isLoading && road.updatedAt != nil)
+        trip.cancelPlan()
+        #expect(road.overview.incidents.isEmpty)
+    }
+
+    @Test func missingInformationIsToldAndNeverLooksLikeAClearRoad() async throws {
+        source.failing = [.incidents]
+        await trip.plan(to: motala)
+        try await wait { !road.isLoading }
+        #expect(road.missing == [.incidents])
+        #expect(!road.overview.weather.isEmpty)
+        #expect(road.updatedAt == nil)
+    }
+
+    @Test func aNewPlanAsksAgainAtOnce() async throws {
+        source.failing = Set(RoadFeed.allCases)
+        await trip.plan(to: motala)
+        try await wait { !road.isLoading && road.missing.count == RoadFeed.allCases.count }
+        trip.cancelPlan()
+        source.failing = []
+        await trip.plan(to: motala)
+        try await wait { !road.overview.incidents.isEmpty && road.missing.isEmpty }
+    }
+
+    @Test func anAccidentAheadGoesBeforeAPlace() async throws {
+        await trip.plan(to: motala)
+        settings.roadWarnings = false
+        trip.startTrip()
+        backend.drive()
+        try await wait { !road.overview.incidents.isEmpty }
+        try await wait { trip.suggestion != nil }
+        #expect(road.notice == nil && road.weather?.roadTemperature == -2)
+        #expect(road.notice == nil)
+        settings.roadWarnings = true
+        backend.drive(traveled: 3_000)
+        try await wait { road.notice != nil }
+        try await wait { trip.suggestion == nil }
+        road.dismissNotice()
+        #expect(road.notice == nil)
+    }
+
+    @Test func nothingIsShownRightBeforeATurn() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        try await wait { !road.overview.incidents.isEmpty }
+        backend.drive(timeToTurn: 10)
+        try await wait { road.weather != nil }
+        try await Task.sleep(for: .seconds(2))
+        #expect(road.notice == nil)
+    }
+
+    @Test func speedCamerasAreShownWhenClose() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        try await wait { !road.overview.speedCameras.isEmpty }
+        let camera = road.overview.speedCameras[0].start
+        backend.drive(traveled: camera - 400, timeToTurn: 10)
+        try await wait { road.speedCameraDistance != nil }
+        #expect(abs(road.speedCameraDistance! - 400) < 30)
+        settings.speedCameraWarnings = false
+        try await wait { road.speedCameraDistance == nil }
+    }
+
+    @Test func withoutADestinationTheRoadAheadIsFollowed() async throws {
+        trip.startExploring()
+        let start = Coordinate(latitude: 58.345, longitude: 14.715), end = Coordinate(latitude: 58.446, longitude: 14.888)
+        backend.onEvent?(.vehicle(Vehicle(coordinate: Coordinate(latitude: 58.3175, longitude: 14.6935), course: 22, speed: 22)))
+        try await wait { road.notice != nil }
+        #expect(road.overview.incidents.count == 1)
+        #expect(abs(road.overview.incidents[0].start - 3_300) < 400)
+        // Driving the other way, the accident is behind.
+        backend.onEvent?(.vehicle(Vehicle(coordinate: start, course: end.bearing(to: start), speed: 22)))
+        road.dismissNotice()
+        try await wait { road.overview.incidents.isEmpty }
+    }
+}

@@ -20,6 +20,18 @@ struct SettingsView: View {
                     Toggle("Förslag under resan", isOn: $settings.liveSuggestions)
                     Toggle("Läs upp förslag", isOn: $settings.spokenSuggestions).disabled(!settings.liveSuggestions || !settings.voice)
                 } header: { Text("Förslag") }
+                Section {
+                    Toggle("Varna för händelser och halka", isOn: $settings.roadWarnings)
+                    Toggle("Varna för fartkameror", isOn: $settings.speedCameraWarnings)
+                    Toggle("Läs upp varningar", isOn: $settings.spokenWarnings)
+                        .disabled(!settings.voice || !(settings.roadWarnings || settings.speedCameraWarnings))
+                    Picker("Bilder från vägkameror", selection: $settings.cameraPictures) {
+                        Text("Alltid").tag(AppSettings.CameraPictures.always)
+                        Text("Vid behov").tag(AppSettings.CameraPictures.whenNeeded)
+                    }
+                } header: { Text("Läget på vägen") } footer: {
+                    Text("Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt.")
+                }
                 Section("Visa platser inom") {
                     ForEach(PlaceCategory.allCases) { category in
                         Toggle(isOn: Binding(get: { settings.categories.contains(category) },
@@ -29,7 +41,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("Källor") {
-                    Text("Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Karta och vägledning: Mapbox.")
+                    Text("Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

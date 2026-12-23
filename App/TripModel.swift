@@ -26,6 +26,7 @@ final class TripModel {
 
     let settings: AppSettings
     let backend: any NavigationBackend
+    let road: RoadModel
     @ObservationIgnored private let speech = SpeechService()
     @ObservationIgnored private let store: PlaceStore?
     @ObservationIgnored private var scheduler = SuggestionScheduler()
@@ -43,8 +44,9 @@ final class TripModel {
     /// Changes when a trip starts or ends, so late answers for an old trip are ignored.
     @ObservationIgnored private var trip = 0
 
-    init(backend: any NavigationBackend, settings: AppSettings, database: URL?) {
+    init(backend: any NavigationBackend, settings: AppSettings, database: URL?, road: RoadModel = RoadModel(source: nil)) {
         self.backend = backend
+        self.road = road
         self.settings = settings
         store = database.flatMap { try? PlaceStore(url: $0) }
         if store == nil { problem = .noPlaces }
@@ -61,6 +63,7 @@ final class TripModel {
     func plan(to destination: Stop) async {
         stops = [destination]
         phase = .planning
+        road.start()
         await replan()
     }
 
@@ -128,6 +131,7 @@ final class TripModel {
         guard let store, routes.indices.contains(selectedRoute) else { return }
         let route = routes[selectedRoute], categories = settings.categories, ranker = SuggestionRanker(config: config)
         path = route.path
+        road.show(route.path)
         places = []
         planSearch = Task {
             let best = await Task.detached(priority: .userInitiated) {
@@ -211,6 +215,7 @@ final class TripModel {
         case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
         case .route(let path):
             self.path = path
+            road.show(path)
             backOnRoute()
         case .rerouting(true):
             offRouteSince = offRouteSince ?? now
@@ -222,6 +227,7 @@ final class TripModel {
             guard phase == .driving else { return }
             ticker?.cancel()
             suggestion = nil
+            road.stop()
             phase = .arrived
         }
     }
@@ -234,6 +240,7 @@ final class TripModel {
         confirming = nil
         backOnRoute()
         speech.silence()
+        road.stop()
         scheduler.reset()
         stops = []; routes = []; places = []; candidates = []
         guidance = nil; suggestion = nil; path = nil; problem = nil
@@ -257,12 +264,18 @@ final class TripModel {
     private func beginLiveSuggestions() {
         planSearch?.cancel()
         scheduler.reset()
+        road.start()
+        road.beginTrip()
         ticker?.cancel()
         ticker = Task {
             var second = 0
             while !Task.isCancelled {
-                if second % 5 == 0 { await refreshCandidates() }
+                if second % 5 == 0 {
+                    if phase == .exploring, let vehicle { road.follow(vehicle) }
+                    await refreshCandidates()
+                }
                 updateOffRoute()
+                updateRoad()
                 updateSuggestion()
                 second += 1
                 try? await Task.sleep(for: .seconds(1))
@@ -319,6 +332,17 @@ final class TripModel {
         return candidate
     }
 
+    /// Seconds to the next turn, or nil when there is none.
+    private var timeToTurn: TimeInterval? { phase == .driving ? guidance?.stepDurationRemaining : nil }
+
+    private func updateRoad() {
+        guard let vehicle, phase == .exploring || guidance != nil else { return }
+        let pace = guidance.map { $0.distanceRemaining / max($0.durationRemaining, 1) } ?? max(vehicle.speed, 14)
+        let text = road.update(.init(vehicle: vehicle, traveled: guidance?.distanceTraveled, pace: pace, timeToTurn: isOffRoute ? 0 : timeToTurn,
+                                     isBusy: suggestion != nil, now: now), settings: settings)
+        if let text, settings.voice, settings.spokenWarnings { speech.sayWarning(text) }
+    }
+
     private func updateSuggestion() {
         guard settings.liveSuggestions else {
             if suggestion != nil { dismissSuggestion() }
@@ -329,7 +353,8 @@ final class TripModel {
         // On a trip, wait for the real detour. Without an answer, for example offline, the estimate has to do.
         let ready = phase == .driving ? candidates.filter { confirmedDetours[$0.id] != nil } : candidates
         // Off the route the driver has enough to think about, just as right before a turn.
-        let timeToTurn = isOffRoute ? 0 : phase == .driving ? guidance?.stepDurationRemaining : nil
+        // A notice about the road goes first.
+        let timeToTurn = isOffRoute || road.notice != nil ? 0 : timeToTurn
         let shown = scheduler.update(now: now, timeToTurn: timeToTurn, candidates: ready)
         guard shown?.id != suggestion?.id else { return }
         suggestion = shown

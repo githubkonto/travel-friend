@@ -26,5 +26,29 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var turnMargin: TimeInterval = 20
     public var minimumInterval: TimeInterval = 3 * 60
 
+    // Road information
+    /// Points further than this from the route belong to another road.
+    public var roadPointWidth: Double = 60
+    public var roadLineWidth: Double = 45
+    /// How much of the route an event must share, unless half of the event is shorter.
+    public var roadLineOverlap: Double = 1_000
+    /// At or below this the road may be slippery, in degrees Celsius.
+    public var coldRoad = 1.0
+    /// Measurements further from the car than this say little about the road here.
+    public var weatherReach: Double = 25_000
+    public var incidentNotice: TimeInterval = 10 * 60
+    /// A closed road needs time to choose another way.
+    public var closedRoadNotice: TimeInterval = 30 * 60
+    public var slipperyNotice: TimeInterval = 5 * 60
+    public var slipperyRepeat: TimeInterval = 45 * 60
+    public var cameraEarliest: TimeInterval = 5 * 60
+    public var cameraLatest: TimeInterval = 60
+    public var cameraInterval: TimeInterval = 6 * 60
+    /// A picture older than this may show another road than the one ahead.
+    public var cameraMaximumAge: TimeInterval = 30 * 60
+    public var roadNoticeDuration: TimeInterval = 15
+    public var speedCameraNotice: TimeInterval = 25
+    public var speedCameraMinimumDistance: Double = 500
+
     public init() {}
 }

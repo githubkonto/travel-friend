@@ -13,8 +13,8 @@ struct TripMap: View {
 
     var body: some View {
         if let backend = trip.backend as? MapboxBackend {
-            MapboxTripMap(backend: backend, places: trip.places, follows: trip.phase != .planning,
-                          hasCard: trip.suggestion != nil, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
+            MapboxTripMap(backend: backend, places: trip.places, incidents: trip.road.overview.incidents.map(\.item).filter(\.isSerious), follows: trip.phase != .planning,
+                          hasCard: trip.suggestion != nil || trip.road.notice != nil, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
         } else {
             #if DEBUG
             DemoMap()
@@ -31,6 +31,7 @@ private struct MapboxTripMap: UIViewRepresentable {
     @Environment(\.verticalSizeClass) private var height
     var backend: MapboxBackend
     var places: [PlaceCandidate]
+    var incidents: [RoadIncident]
     var follows: Bool
     var hasCard: Bool
     var isExploring: Bool
@@ -40,7 +41,7 @@ private struct MapboxTripMap: UIViewRepresentable {
 
     @MainActor final class Coordinator: NavigationMapViewDelegate {
         var pins: PointAnnotationManager?
-        var shown: [Int64] = []
+        var shown: [String] = []
         var scheme: ColorScheme?
         var follows: Bool?
         var hasCard: Bool?
@@ -149,13 +150,18 @@ private struct MapboxTripMap: UIViewRepresentable {
         } else if resumes, let routes = backend.plannedRoutes.value {
             state.show(routes, in: view)
         }
-        let ids = places.map(\.id)
+        let ids = places.map { String($0.id) } + incidents.map(\.id)
         guard state.shown != ids else { return }
         state.shown = ids
         state.pins?.annotations = places.map { candidate in
             var pin = PointAnnotation(id: String(candidate.id), coordinate: candidate.place.coordinate.clLocation)
             pin.image = .init(image: PinImage.image(for: candidate.place), name: "place-\(candidate.place.category.rawValue)-\(candidate.place.kind)")
             pin.tapHandler = { _ in select(candidate); return true }
+            return pin
+        } + incidents.compactMap { incident in
+            guard let start = incident.line.first else { return nil }
+            var pin = PointAnnotation(id: incident.id, coordinate: start.clLocation)
+            pin.image = .init(image: PinImage.image(for: incident.kind), name: "incident-\(incident.kind.rawValue)")
             return pin
         }
     }
@@ -165,13 +171,20 @@ private struct MapboxTripMap: UIViewRepresentable {
     static var cache: [String: UIImage] = [:]
 
     static func image(for place: Place) -> UIImage {
-        let key = place.category.rawValue + place.kind
+        image(place.category.rawValue + place.kind, symbol: PlaceKindStyle(place).symbol, color: place.category.color)
+    }
+
+    static func image(for kind: RoadIncident.Kind) -> UIImage {
+        image("incident" + kind.rawValue, symbol: RoadTexts.symbol(kind), color: RoadTexts.color(kind))
+    }
+
+    private static func image(_ key: String, symbol: String, color: Color) -> UIImage {
         if let known = cache[key] { return known }
-        let pin = Image(systemName: PlaceKindStyle(place).symbol)
+        let pin = Image(systemName: symbol)
             .font(.system(size: 16, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: 34, height: 34)
-            .background(place.category.color, in: .circle)
+            .background(color, in: .circle)
             .overlay { Circle().strokeBorder(.white, lineWidth: 2.5) }
         let renderer = ImageRenderer(content: pin)
         renderer.scale = 3

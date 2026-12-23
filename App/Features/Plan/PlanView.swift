@@ -25,6 +25,7 @@ struct PlanView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if trip.routes.count > 1 { routePicker }
+                        if trip.road.isAvailable, !trip.routes.isEmpty { RoadSection().padding(.bottom, 6) }
                         Text("Längs vägen").font(.title2.bold())
                         if trip.places.isEmpty, !trip.isLoading, !trip.routes.isEmpty {
                             Text("Vi hittade inga utvalda platser längs den här vägen.").foregroundStyle(.secondary)

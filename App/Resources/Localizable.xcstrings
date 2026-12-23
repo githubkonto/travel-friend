@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "sv",
   "strings" : {
+    "%@ · besvärligt väglag på %@ av vägen" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · besvärligt väglag på %2$@ av vägen"
+          }
+        }
+      }
+    },
     "%@ fram" : {
 
     },
@@ -27,6 +37,9 @@
     "%@ fram · längs vägen" : {
 
     },
+    "%@ här." : {
+
+    },
     "%@ in på resan" : {
 
     },
@@ -36,6 +49,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ mot %2$@"
+          }
+        }
+      }
+    },
+    "%@ om %@." : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ om %2$@."
           }
         }
       }
@@ -50,6 +73,9 @@
 
     },
     "Akvarium" : {
+
+    },
+    "Alltid" : {
 
     },
     "Av" : {
@@ -83,6 +109,12 @@
     "Badplats" : {
 
     },
+    "Begränsad framkomlighet" : {
+
+    },
+    "Besvärligt väglag" : {
+
+    },
     "Bild: %@, %@, via Wikimedia Commons" : {
       "localizations" : {
         "sv" : {
@@ -93,6 +125,12 @@
         }
       }
     },
+    "Bild: Trafikverket" : {
+
+    },
+    "Bilder från vägkameror" : {
+
+    },
     "ca %@ omväg" : {
 
     },
@@ -102,10 +140,16 @@
     "Det tar längre tid än vanligt. Uppkopplingen kan vara dålig." : {
 
     },
+    "Djur på vägen" : {
+
+    },
     "Djurpark" : {
 
     },
     "Du är framme" : {
+
+    },
+    "En del uppgifter saknas" : {
 
     },
     "Fäbod" : {
@@ -114,13 +158,25 @@
     "Familj och aktiviteter" : {
 
     },
+    "Fartkamera" : {
+
+    },
+    "Fartkamera längre fram." : {
+
+    },
     "Fartyg" : {
 
     },
     "Fästning" : {
 
     },
+    "för %lld min sedan" : {
+
+    },
     "Förbereder vägledningen" : {
+
+    },
+    "Fordon på vägen" : {
 
     },
     "Fornlämning" : {
@@ -136,6 +192,9 @@
 
     },
     "Fortsätt" : {
+
+    },
+    "Framåt längs vägen" : {
 
     },
     "Framme" : {
@@ -165,10 +224,19 @@
     "Håll vänster" : {
 
     },
+    "Hämtar läget på vägen" : {
+
+    },
+    "Här" : {
+
+    },
     "Hastighetsgräns %lld" : {
 
     },
     "Herrgård" : {
+
+    },
+    "Hinder på vägen" : {
 
     },
     "Historia och kultur" : {
@@ -180,6 +248,9 @@
     "Industriminne" : {
 
     },
+    "Inga allvarliga händelser rapporterade" : {
+
+    },
     "Inget just nu" : {
 
     },
@@ -189,6 +260,9 @@
     "Inte nu" : {
 
     },
+    "Is- och snövägbana" : {
+
+    },
     "Jag är passagerare" : {
 
     },
@@ -196,6 +270,9 @@
 
     },
     "Kafé" : {
+
+    },
+    "Kallaste vägbana %@" : {
 
     },
     "Källor" : {
@@ -234,6 +311,9 @@
     "Kyrka" : {
 
     },
+    "Läget på vägen" : {
+
+    },
     "Lägg in en publik Mapbox-nyckel i Config/Secrets.xcconfig och bygg om appen." : {
 
     },
@@ -250,6 +330,9 @@
 
     },
     "Läs upp förslag" : {
+
+    },
+    "Läs upp varningar" : {
 
     },
     "Lekplats" : {
@@ -276,6 +359,12 @@
     "Museum" : {
 
     },
+    "Mycket besvärligt väglag" : {
+
+    },
+    "Något kan ha hänt på vägen utan att det visas här." : {
+
+    },
     "Nationalpark" : {
 
     },
@@ -288,10 +377,19 @@
     "Nöjespark" : {
 
     },
+    "Normalt väglag" : {
+
+    },
     "Ny väg visas så snart det finns uppkoppling" : {
 
     },
     "Nya platser dyker upp längre fram." : {
+
+    },
+    "nyss" : {
+
+    },
+    "Olycka" : {
 
     },
     "Öppettider enligt OpenStreetMap" : {
@@ -300,10 +398,10 @@
     "Plats: © OpenStreetMaps bidragsgivare" : {
 
     },
-    "Platser framåt" : {
+    "Platser" : {
 
     },
-    "Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Karta och vägledning: Mapbox." : {
+    "Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox." : {
 
     },
     "Platserna kunde inte läsas in" : {
@@ -330,16 +428,28 @@
     "Runsten" : {
 
     },
+    "Rutten räknas inte om automatiskt på grund av avstängningen." : {
+
+    },
     "Sevärdhet" : {
 
     },
+    "Skadad väg" : {
+
+    },
     "Slott" : {
+
+    },
+    "SMHI" : {
 
     },
     "Snart: %@." : {
 
     },
     "Sökningen misslyckades" : {
+
+    },
+    "Stäng" : {
 
     },
     "Starta" : {
@@ -366,6 +476,9 @@
     "Tillagd" : {
 
     },
+    "Uppdaterat %@" : {
+
+    },
     "Upptäck" : {
 
     },
@@ -378,10 +491,31 @@
     "Utsikt" : {
 
     },
+    "Vägarbete" : {
+
+    },
+    "Vägarbeten och annat: %lld" : {
+
+    },
+    "vägbana" : {
+
+    },
+    "Vägbanans temperatur %@" : {
+
+    },
+    "Vägen avstängd" : {
+
+    },
     "Vägen kunde inte räknas ut. Kontrollera uppkopplingen." : {
 
     },
     "Vägledning" : {
+
+    },
+    "Varna för fartkameror" : {
+
+    },
+    "Varna för händelser och halka" : {
 
     },
     "Vart vill du åka?" : {
@@ -394,6 +528,15 @@
 
     },
     "Vi hittar inte din position. Kontrollera platstjänster." : {
+
+    },
+    "Vid behov" : {
+
+    },
+    "Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt." : {
+
+    },
+    "Visa alla bilder från vägkameror: %lld" : {
 
     },
     "Visa hela rutten" : {

@@ -25,6 +25,9 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate {
         if !synthesizer.isSpeaking { speak(text) }
     }
 
+    /// Said after anything already being said, but a turn still interrupts it.
+    func sayWarning(_ text: String) { speak(text) }
+
     func silence() { synthesizer.stopSpeaking(at: .immediate) }
 
     private func speak(_ text: String) {
@@ -35,6 +38,7 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        guard !synthesizer.isSpeaking else { return }  // more is waiting to be said
         // Lets music return to full volume.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

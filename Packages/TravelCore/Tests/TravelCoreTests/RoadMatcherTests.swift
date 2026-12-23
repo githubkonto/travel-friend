@@ -1,0 +1,212 @@
+import Foundation
+import Testing
+@testable import TravelCore
+
+private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func north(_ from: Double, _ to: Double, longitude: Double = 15, step: Double = 0.002) -> [Coordinate] {
+    stride(from: from, through: to + 1e-9, by: step).map { Coordinate(latitude: $0, longitude: longitude) }
+}
+
+private func incident(_ id: String = "i", _ line: [Coordinate], kind: RoadIncident.Kind = .accident, oneWay: Bool = false, severity: Int = 4,
+                      start: Date = now - 60, end: Date? = nil) -> RoadIncident {
+    RoadIncident(id: id, kind: kind, severity: severity, title: "Olycka", start: start, end: end, affectsOneDirection: oneWay, line: line)
+}
+
+private func station(_ id: String, _ latitude: Double, _ temperature: Double?, longitude: Double = 15, age: TimeInterval = 300) -> RoadWeather {
+    RoadWeather(id: id, name: id, coordinate: Coordinate(latitude: latitude, longitude: longitude), measuredAt: now - age, roadTemperature: temperature)
+}
+
+private func camera(_ id: String, _ latitude: Double, direction: Double? = nil, age: TimeInterval = 300) -> RoadCamera {
+    RoadCamera(id: id, name: id, coordinate: Coordinate(latitude: latitude, longitude: 15), direction: direction, takenAt: now - age, picture: URL(string: "https://example.com")!)
+}
+
+private func stretch(_ id: String, _ line: [Coordinate], code: Int = 1, warnings: [String] = []) -> RoadStretch {
+    RoadStretch(id: id, code: code, title: "", surface: [], warnings: warnings, line: line)
+}
+
+/// The route in all tests goes straight north from 58° to 59°, about 111 km.
+struct RoadMatcherTests {
+    private func overview(_ change: (inout RoadInfo) -> Void, path: RoutePath = northRoute()) -> RoadOverview {
+        var info = RoadInfo()
+        change(&info)
+        return RoadMatcher(path: path).overview(of: info, at: now)
+    }
+
+    @Test func pointsOnTheRouteComeInDrivingOrder() {
+        let o = overview { $0.weather = [station("b", 58.6, -2), station("a", 58.2, 1), station("far", 58.3, -9, longitude: 15.01), station("old", 58.4, -20, age: 9_000)] }
+        #expect(o.weather.map(\.item.id) == ["a", "b"])
+        #expect(abs(o.weather[0].start - 22_239) < 50)
+        #expect(o.coldest?.item.id == "b")
+    }
+
+    @Test func incidentsAlongTheRouteCountButCrossingRoadsDoNot() {
+        let crossing = (0...20).map { Coordinate(latitude: 58.5, longitude: 14.99 + Double($0) * 0.001) }
+        let o = overview {
+            $0.incidents = [incident("along", north(58.2, 58.22)), incident("crossing", crossing), incident("point", [Coordinate(latitude: 58.7, longitude: 15)]),
+                            incident("future", north(58.3, 58.32), start: now + 3_600), incident("over", north(58.3, 58.32), end: now - 1)]
+        }
+        #expect(o.incidents.map(\.item.id) == ["along", "point"])
+        #expect(abs(o.incidents[0].end - o.incidents[0].start - 2_224) < 50)
+    }
+
+    @Test func incidentsForTheOtherDirectionAreLeftOut() {
+        let line = north(58.2, 58.22)
+        let o = overview { $0.incidents = [incident("mine", line, oneWay: true), incident("other", line.reversed(), oneWay: true), incident("both", line.reversed())] }
+        #expect(Set(o.incidents.map(\.item.id)) == ["mine", "both"])
+    }
+
+    @Test func aRouteThatStartsInsideAnEventStillHasIt() {
+        let o = overview { $0.incidents = [incident("start", north(57.95, 58.004)), incident("turnsOff", north(58.5, 58.502) + [Coordinate(latitude: 58.502, longitude: 15.2)])] }
+        #expect(o.incidents.map(\.item.id) == ["start"])
+    }
+
+    @Test func speedCamerasOnlyForCarsTheyLookAt() {
+        let o = overview {
+            $0.speedCameras = [SpeedCamera(id: "mine", coordinate: Coordinate(latitude: 58.3, longitude: 15), bearing: 180),
+                               SpeedCamera(id: "other", coordinate: Coordinate(latitude: 58.3, longitude: 15), bearing: 0)]
+        }
+        #expect(o.speedCameras.map(\.item.id) == ["mine"])
+        let position = o.speedCameras[0].start
+        #expect(o.speedCamera(ahead: position - 900, speed: 25) == nil)
+        #expect(o.speedCamera(ahead: position - 600, speed: 25) != nil)
+        #expect(o.speedCamera(ahead: position - 450, speed: 5) != nil)
+        #expect(o.speedCamera(ahead: position + 1, speed: 25) == nil)
+    }
+
+    @Test func outAndBackPassesTwiceAndSpeedCamerasFollowTheDirection() throws {
+        let path = try #require(RoutePath(coordinates: north(58, 58.2) + north(58, 58.2).reversed().dropFirst(), duration: 3_000))
+        let o = overview({
+            $0.weather = [station("a", 58.1, 1)]
+            $0.speedCameras = [SpeedCamera(id: "back", coordinate: Coordinate(latitude: 58.1, longitude: 15), bearing: 0)]
+        }, path: path)
+        #expect(o.weather.map(\.pass) == [0, 1])
+        #expect(o.speedCameras.count == 1 && abs(o.speedCameras[0].start - 33_358) < 100)
+    }
+
+    @Test func oneCameraPerSpotLookingAhead() {
+        let o = overview { $0.cameras = [camera("back", 58.3, direction: 180), camera("ahead", 58.3, direction: 5), camera("unknown", 58.3), camera("old", 58.5, age: 3_600)] }
+        #expect(o.cameras.map(\.item.id) == ["ahead"])
+    }
+
+    @Test func picturesAreNeededWhenTheRoadMayBeDifficult() {
+        func needed(_ change: (inout RoadInfo) -> Void) -> Bool {
+            let o = overview { $0.cameras = [camera("c", 58.5)]; change(&$0) }
+            return o.needsPicture(o.cameras[0], config: .init())
+        }
+        #expect(!needed { $0.weather = [station("a", 58.49, 6)] })
+        #expect(needed { $0.weather = [station("a", 58.49, 0.5)] })
+        #expect(!needed { $0.weather = [station("near", 58.49, 6), station("cold", 58.6, -5)] })
+        #expect(needed { $0.stretches = [stretch("s", north(58.4, 58.6), code: 3)] })
+        #expect(needed { $0.incidents = [incident("i", north(58.51, 58.52))] })
+        #expect(!needed { $0.incidents = [incident("i", north(58.51, 58.52), kind: .roadwork, severity: 2)] })
+    }
+
+    @Test func warningAreasCoverPartOfTheRoute() {
+        let ring = [(58.4, 14.0), (58.4, 16.0), (58.6, 16.0), (58.6, 14.0)].map { Coordinate(latitude: $0.0, longitude: $0.1) }
+        let o = overview { $0.warnings = [WeatherWarning(id: 1, level: .yellow, title: "Snöfall", area: "", start: now, rings: [ring])] }
+        #expect(o.warnings.count == 1 && abs(o.warnings[0].start - 44_478) < 2_100 && abs(o.warnings[0].end - 66_717) < 2_100)
+    }
+
+    @Test func withoutARouteTheRoadItselfIsFollowed() throws {
+        var info = RoadInfo()
+        let east = (0...50).map { Coordinate(latitude: 58.2, longitude: 15 + Double($0) * 0.002) }
+        info.stretches = [stretch("a", north(58, 58.1)), stretch("b", north(58.1, 58.2).reversed()), stretch("sideRoad", east)]
+        let car = Coordinate(latitude: 58.05, longitude: 15)
+        let ahead = try #require(info.roadAhead(of: car, course: 3, speed: 20))
+        #expect(abs(ahead.length - 16_679) < 100)
+        #expect(ahead.coordinates.last == Coordinate(latitude: 58.2, longitude: 15))
+        let back = try #require(info.roadAhead(of: car, course: 183, speed: 20))
+        #expect(abs(back.length - 5_560) < 50)
+        // On an unknown road: a short look straight ahead.
+        let small = try #require(info.roadAhead(of: Coordinate(latitude: 58.05, longitude: 15.1), course: 90, speed: 20))
+        #expect(abs(small.length - 1_500) < 10 && small.coordinates.last!.longitude > 15.1)
+    }
+}
+
+struct RoadNoticeTests {
+    typealias Situation = RoadNoticeScheduler.Situation
+    private func at(_ now: TimeInterval, _ position: Double, turn: TimeInterval? = nil, warnings: Bool = true, pictures: Bool = true, whenNeeded: Bool = false,
+                    busy: Bool = false) -> Situation {
+        Situation(now: now, position: position, pace: 20, timeToTurn: turn, warnings: warnings, pictures: pictures, picturesWhenNeeded: whenNeeded, isBusy: busy)
+    }
+    private func on<T>(_ item: T, _ start: Double, _ end: Double? = nil) -> OnRoad<T> { OnRoad(item: item, start: start, end: end ?? start, pass: 0) }
+
+    @Test func aSeriousIncidentIsShownOnceInTime() {
+        var o = RoadOverview(); o.incidents = [on(incident("a", []), 20_000, 21_000)]
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 0), overview: o) == nil)              // 16 min away
+        #expect(s.update(at(10, 9_000, turn: 10), overview: o) == nil)  // a turn is close
+        #expect(s.update(at(20, 9_200), overview: o) == .incident(o.incidents[0]))
+        #expect(s.update(at(30, 9_400), overview: o) != nil)
+        #expect(s.update(at(35, 9_500), overview: o) == nil)
+        #expect(s.update(at(60, 10_000), overview: o) == nil)
+    }
+
+    @Test func aClosedRoadIsToldEarlierAndMinorWorkNever() {
+        var o = RoadOverview()
+        o.incidents = [on(incident("w", [], kind: .roadwork, severity: 4), 5_000), on(incident("c", [], kind: .closed), 30_000)]
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 0), overview: o) == .incident(o.incidents[1]))
+    }
+
+    @Test func aNoticeLeavesWhenATurnComesClose() {
+        var o = RoadOverview(); o.incidents = [on(incident("a", []), 5_000)]
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 0, turn: 25), overview: o) != nil)
+        #expect(s.update(at(6, 100, turn: 19), overview: o) == nil)
+    }
+
+    @Test func slipperyRoadsAreRepeatedOnlyWhenWorse() {
+        var o = RoadOverview()
+        o.stretches = [on(stretch("a", [], code: 2, warnings: ["Risk för halka"]), 0, 10_000), on(stretch("b", [], code: 2, warnings: ["Risk för halka"]), 10_000, 20_000),
+                       on(stretch("c", [], code: 3), 20_000, 30_000)]
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 100), overview: o) == .slippery(o.stretches[0]))
+        #expect(s.update(at(400, 8_000), overview: o) == nil)
+        #expect(s.update(at(800, 16_000), overview: o) == .slippery(o.stretches[2]))
+        #expect(s.update(at(900, 18_000), overview: o) == nil)
+    }
+
+    @Test func picturesFollowTheSettingAndTheirInterval() {
+        var o = RoadOverview(); o.cameras = [on(camera("a", 58), 4_000), on(camera("b", 58), 8_000), on(camera("c", 58), 12_000)]
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 0, whenNeeded: true), overview: o) == nil)
+        #expect(s.update(at(0, 0, pictures: false), overview: o) == nil)
+        #expect(s.update(at(0, 0, busy: true), overview: o) == nil)
+        #expect(s.update(at(0, 0, turn: 30), overview: o) == nil)
+        #expect(s.update(at(0, 0), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(200, 4_000), overview: o) == nil)
+        #expect(s.update(at(400, 8_000), overview: o) == .camera(o.cameras[2]))
+        o.weather = [on(station("w", 58, -3), 4_000)]
+        s.reset()
+        #expect(s.update(at(0, 0, whenNeeded: true), overview: o) == .camera(o.cameras[0]))
+    }
+
+    @Test func anOpenNoticeFollowsNewDistancesAndLeavesWhenItIsOver() {
+        var o = RoadOverview(); o.incidents = [on(incident("a", []), 5_000)]
+        var s = RoadNoticeScheduler()
+        let first = s.update(at(0, 0), overview: o)
+        o.incidents = [on(incident("a", []), 4_900)]
+        let second = s.update(at(5, 0), overview: o)
+        #expect(second?.start == 4_900 && first?.key == second?.key)
+        #expect(s.update(at(6, 0), overview: RoadOverview()) == nil)
+    }
+
+    @Test func thePositionOnTheRouteIsFoundNearWhereTheCarShouldBe() throws {
+        let path = try #require(RoutePath(coordinates: north(58, 58.2) + north(58, 58.2).reversed().dropFirst(), duration: 3_000))
+        let point = Coordinate(latitude: 58.1, longitude: 15)
+        #expect(abs(try #require(path.position(of: point, near: 11_000)) - 11_119) < 20)
+        #expect(abs(try #require(path.position(of: point, near: 33_000)) - 33_358) < 20)
+        #expect(path.position(of: point, near: 22_000) == nil)
+        #expect(path.position(of: Coordinate(latitude: 58.1, longitude: 15.1), near: 11_000) == nil)
+    }
+
+    @Test func theNearestCurrentMeasurementIsShown() {
+        var o = RoadOverview(); o.weather = [on(station("a", 58, 3), 1_000), on(station("b", 58, -1), 9_000), on(station("none", 58, nil), 6_000)]
+        #expect(o.weather(at: 2_000, on: now)?.id == "a")
+        #expect(o.weather(at: 7_000, on: now)?.id == "b")
+        #expect(o.weather(at: 60_000, on: now) == nil)
+        #expect(o.weather(at: 2_000, on: now + 3_600) == nil)
+    }
+}

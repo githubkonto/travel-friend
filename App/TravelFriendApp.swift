@@ -11,17 +11,20 @@ struct TravelFriendApp: App {
         let database = Bundle.main.url(forResource: "places", withExtension: "sqlite")
         let settings = AppSettings()
         var backend: (any NavigationBackend)?
+        var roadSource: (any RoadSource)? = RoadDownloader()
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-demo") {
             backend = DemoBackend(pace: max(1, UserDefaults.standard.double(forKey: "pace")))
+            roadSource = DemoRoadSource()
         } else if MapboxBackend.hasToken {
             backend = MapboxBackend(simulatedFrom: Self.launchCoordinate("simulateFrom").map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) })
         }
         #else
         if MapboxBackend.hasToken { backend = MapboxBackend() }
         #endif
-        _trip = State(initialValue: backend.map { TripModel(backend: $0, settings: settings, database: database) })
+        let road = RoadModel(source: roadSource)
+        _trip = State(initialValue: backend.map { TripModel(backend: $0, settings: settings, database: database, road: road) })
     }
 
     #if DEBUG

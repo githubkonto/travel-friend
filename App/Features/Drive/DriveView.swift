@@ -33,6 +33,8 @@ struct DriveView: View {
         .padding(.horizontal, Theme.spacing)
         .padding(.vertical, 6)
         .animation(.snappy(duration: 0.35), value: trip.suggestion?.id)
+        .animation(.snappy(duration: 0.35), value: trip.road.notice?.key)
+        .animation(.snappy(duration: 0.25), value: trip.road.speedCameraDistance == nil)
         .sheet(isPresented: $showsPlaces) { UpcomingPlacesView(select: { showsPlaces = false; select($0) }) }
         .confirmationDialog("Listan är till för passagerare", isPresented: $asksPassenger, titleVisibility: .visible) {
             Button("Jag är passagerare") { trip.isPassenger = true; showsPlaces = true }
@@ -80,7 +82,14 @@ struct DriveView: View {
         }
     }
 
-    @ViewBuilder private var speed: some View {
+    private var speed: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            speedPanel
+            if let distance = trip.road.speedCameraDistance { SpeedCameraPill(distance: distance).transition(.scale(scale: 0.9).combined(with: .opacity)) }
+        }
+    }
+
+    @ViewBuilder private var speedPanel: some View {
         if let vehicle = trip.vehicle {
             let current = Int((vehicle.speed * 3.6).rounded())
             HStack(spacing: 10) {
@@ -99,6 +108,7 @@ struct DriveView: View {
                         .overlay { Circle().strokeBorder(.red, lineWidth: 5) }
                         .accessibilityLabel("Hastighetsgräns \(limit)")
                 }
+                if let weather = trip.road.weather { RoadTemperatureView(weather: weather, limit: trip.road.config.coldRoad) }
             }
             .padding(8)
             .background(Theme.surface(scheme), in: .rect(cornerRadius: 18, style: .continuous))
@@ -112,7 +122,7 @@ struct DriveView: View {
 
     private var buttons: some View {
         VStack(spacing: 10) {
-            RoundButton(symbol: "list.star", label: "Platser framåt") {
+            RoundButton(symbol: "list.star", label: "Framåt längs vägen") {
                 if trip.mayReadDetails { showsPlaces = true } else { asksPassenger = true }
             }
             RoundButton(symbol: trip.settings.voice ? "speaker.wave.2.fill" : "speaker.slash.fill", label: "Röst av eller på") {
@@ -122,7 +132,10 @@ struct DriveView: View {
     }
 
     @ViewBuilder private var card: some View {
-        if let suggestion = trip.suggestion {
+        if let notice = trip.road.notice {
+            RoadNoticeCard(notice: notice, position: trip.road.position) { trip.road.dismissNotice() }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let suggestion = trip.suggestion {
             SuggestionCard(candidate: suggestion, acceptTitle: trip.phase == .exploring ? "Kör hit" : "Lägg till stopp",
                            accept: { Task { await trip.acceptSuggestion() } }, dismiss: { trip.dismissSuggestion() }) {
                 PlacePicture(place: suggestion.place)
@@ -157,7 +170,11 @@ struct UpcomingPlacesView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if trip.road.isAvailable {
+                        RoadSection()
+                        Text("Platser").font(.title2.bold()).padding(.top, 8)
+                    }
                     if trip.places.isEmpty {
                         ContentUnavailableView("Inget just nu", systemImage: "binoculars", description: Text("Nya platser dyker upp längre fram."))
                     }
@@ -167,7 +184,7 @@ struct UpcomingPlacesView: View {
                 }
                 .padding(16)
             }
-            .navigationTitle("Platser framåt")
+            .navigationTitle("Framåt längs vägen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } } }
         }

@@ -1,0 +1,162 @@
+import Foundation
+
+public enum RoadNotice: Hashable, Sendable {
+    case incident(OnRoad<RoadIncident>)
+    case slippery(OnRoad<RoadStretch>)
+    case camera(OnRoad<RoadCamera>)
+
+    /// Matters for safety, so it may take the place of a suggestion.
+    public var isUrgent: Bool { if case .camera = self { false } else { true } }
+
+    /// Stays the same while distances change.
+    public var key: String {
+        switch self {
+        case .incident(let i): "incident-\(i.item.id)-\(i.pass)"
+        case .slippery(let s): "slippery-\(s.item.id)-\(s.pass)"
+        case .camera(let c): "camera-\(c.item.id)-\(c.pass)"
+        }
+    }
+
+    /// The same notice placed anew. nil when it is no longer ahead or no longer true.
+    func updated(from overview: RoadOverview) -> RoadNotice? {
+        switch self {
+        case .incident(let old): overview.incidents.first { $0.id == old.id }.map(RoadNotice.incident)
+        case .slippery(let old): overview.stretches.first { $0.id == old.id && $0.item.isSlippery }.map(RoadNotice.slippery)
+        case .camera(let old): overview.cameras.first { $0.id == old.id }.map(RoadNotice.camera)
+        }
+    }
+
+    public var start: Double {
+        switch self {
+        case .incident(let i): i.start
+        case .slippery(let s): s.start
+        case .camera(let c): c.start
+        }
+    }
+
+    public var end: Double {
+        switch self {
+        case .incident(let i): i.end
+        case .slippery(let s): s.end
+        case .camera(let c): c.end
+        }
+    }
+}
+
+/// Decides when road information may interrupt the driver. Pure state: the caller supplies the time.
+public struct RoadNoticeScheduler: Sendable {
+    public struct Situation: Sendable {
+        public var now: TimeInterval
+        /// Meters driven along the path that the overview was made for.
+        public var position: Double
+        /// Meters per second expected over the next minutes.
+        public var pace: Double
+        /// Seconds to the next turn, or nil when there is none.
+        public var timeToTurn: TimeInterval?
+        public var warnings: Bool
+        public var pictures: Bool
+        /// Show pictures only where they add something.
+        public var picturesWhenNeeded: Bool
+        /// A place is being suggested. Pictures wait for it.
+        public var isBusy: Bool
+
+        public init(now: TimeInterval, position: Double, pace: Double, timeToTurn: TimeInterval?, warnings: Bool = true, pictures: Bool = true,
+                    picturesWhenNeeded: Bool = false, isBusy: Bool = false) {
+            self.now = now; self.position = position; self.pace = pace; self.timeToTurn = timeToTurn
+            self.warnings = warnings; self.pictures = pictures; self.picturesWhenNeeded = picturesWhenNeeded; self.isBusy = isBusy
+        }
+    }
+
+    public private(set) var active: RoadNotice?
+    private var shownAt: TimeInterval = 0
+    private var shownIncidents: Set<String> = []
+    private var shownCameras: Set<String> = []
+    private var lastSlippery: (time: TimeInterval, code: Int)?
+    private var lastCamera: TimeInterval?
+    private let config: SuggestionConfig
+
+    public init(config: SuggestionConfig = .init()) { self.config = config }
+
+    @discardableResult
+    public mutating func update(_ s: Situation, overview: RoadOverview) -> RoadNotice? {
+        let turnIsClose = s.timeToTurn.map { $0 < config.turnMargin } ?? false
+        if let current = active {
+            let isAllowed = current.isUrgent ? s.warnings : s.pictures
+            active = s.now - shownAt < config.roadNoticeDuration && !turnIsClose && isAllowed ? current.updated(from: overview) : nil
+            if let active, active.end >= s.position { return active }
+            active = nil
+        }
+        guard !turnIsClose, let next = next(s, overview) else { return nil }
+        switch next {
+        case .incident(let i): shownIncidents.insert(i.item.id)
+        case .slippery(let stretch): lastSlippery = (s.now, stretch.item.code)
+        case .camera(let c): shownCameras.insert(c.item.id); lastCamera = s.now
+        }
+        active = next
+        shownAt = s.now
+        return next
+    }
+
+    private func next(_ s: Situation, _ overview: RoadOverview) -> RoadNotice? {
+        let pace = max(s.pace, 5)
+        func time(to start: Double) -> TimeInterval { (start - s.position) / pace }
+        if s.warnings {
+            let incident = overview.incidents.first {
+                $0.item.isSerious && $0.end > s.position && !shownIncidents.contains($0.item.id)
+                    && time(to: $0.start) <= ($0.item.kind == .closed ? config.closedRoadNotice : config.incidentNotice)
+            }
+            if let incident { return .incident(incident) }
+            let slippery = overview.stretches.first {
+                $0.item.isSlippery && $0.end > s.position && time(to: $0.start) <= config.slipperyNotice && isNews($0.item.code, s.now)
+            }
+            if let slippery { return .slippery(slippery) }
+        }
+        guard s.pictures, !s.isBusy, s.now - (lastCamera ?? -.infinity) >= config.cameraInterval else { return nil }
+        // Leave room for the whole display time, so a picture never has to vanish into a turn.
+        if let turn = s.timeToTurn, turn < config.turnMargin + config.roadNoticeDuration { return nil }
+        let window = config.cameraLatest...config.cameraEarliest
+        let camera = overview.cameras.first {
+            window.contains(time(to: $0.start)) && !shownCameras.contains($0.item.id)
+                && (!s.picturesWhenNeeded || overview.needsPicture($0, config: config))
+        }
+        return camera.map(RoadNotice.camera)
+    }
+
+    private func isNews(_ code: Int, _ now: TimeInterval) -> Bool {
+        guard let lastSlippery else { return true }
+        return code > lastSlippery.code || now - lastSlippery.time >= config.slipperyRepeat
+    }
+
+    public mutating func dismiss() { active = nil }
+
+    public mutating func reset() { self = RoadNoticeScheduler(config: config) }
+}
+
+extension RoadOverview {
+    /// The next speed camera, once it is close enough to warn about.
+    public func speedCamera(ahead position: Double, speed: Double, config: SuggestionConfig = .init()) -> OnRoad<SpeedCamera>? {
+        let reach = max(config.speedCameraMinimumDistance, speed * config.speedCameraNotice)
+        return speedCameras.first { $0.start >= position && $0.start - position <= reach }
+    }
+
+    /// The latest measurement that best describes the road at the car.
+    public func weather(at position: Double, on date: Date, config: SuggestionConfig = .init()) -> RoadWeather? {
+        weather.filter { $0.item.roadTemperature != nil && abs($0.start - position) <= config.weatherReach && $0.item.isCurrent(on: date) }
+            .min { abs($0.start - position) < abs($1.start - position) }?.item
+    }
+}
+
+extension RoadInfo {
+    /// For roads without a station of their own.
+    public func weather(near position: Coordinate, on date: Date, config: SuggestionConfig = .init()) -> RoadWeather? {
+        weather.filter { $0.roadTemperature != nil && $0.isCurrent(on: date) }
+            .map { ($0, $0.coordinate.distance(to: position)) }
+            .filter { $0.1 <= config.weatherReach / 2 }
+            .min { $0.1 < $1.1 }?.0
+    }
+}
+
+extension RoadWeather {
+    /// Stations sometimes stop reporting, while the service still returns their last value.
+    public func isCurrent(on date: Date) -> Bool { date.timeIntervalSince(measuredAt) <= RoadFeed.weather.maximumAge }
+}

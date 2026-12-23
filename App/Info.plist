@@ -26,6 +26,8 @@
 	<string>Din position används för att fortsätta vägledningen när skärmen är släckt.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Din position används för att visa vägen och hitta sevärda platser längs resan.</string>
+	<key>TrafikverketKey</key>
+	<string>$(TRAFIKVERKET_KEY)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

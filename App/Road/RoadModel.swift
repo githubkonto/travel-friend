@@ -1,0 +1,218 @@
+import Foundation
+import Observation
+import TravelCore
+
+/// Keeps road information up to date during a trip, and decides what of it is shown right now.
+@MainActor @Observable
+final class RoadModel {
+    /// What is known along the route, or along the road ahead when there is no route.
+    private(set) var overview = RoadOverview()
+    /// Meters from the start of the path that `overview` describes.
+    private(set) var position = 0.0
+    private(set) var notice: RoadNotice?
+    private(set) var weather: RoadWeather?
+    /// Meters to a speed camera close ahead.
+    private(set) var speedCameraDistance: Double?
+    /// Nothing is known yet, but answers are on their way.
+    private(set) var isLoading = false
+    /// Kinds of information that are missing or too old. The road must not be described as clear without them.
+    private(set) var missing: Set<RoadFeed> = []
+    private(set) var updatedAt: Date?
+
+    var isAvailable: Bool { source != nil }
+
+    @ObservationIgnored let config = SuggestionConfig()
+    @ObservationIgnored private let source: (any RoadSource)?
+    @ObservationIgnored private var info = RoadInfo()
+    @ObservationIgnored private var fetchedAt: [RoadFeed: Date] = [:]
+    @ObservationIgnored private var triedAt: [RoadFeed: Date] = [:]
+    @ObservationIgnored private var path: RoutePath?
+    /// Set when there is no route and the road ahead has to be worked out from where the car is.
+    @ObservationIgnored private var followed: Vehicle?
+    @ObservationIgnored private var scheduler = RoadNoticeScheduler()
+    @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var matching: Task<Void, Never>?
+    @ObservationIgnored private var warnedCamera: (id: String, time: TimeInterval)?
+
+    init(source: (any RoadSource)?) { self.source = source }
+
+    // MARK: Trip
+
+    /// Starts keeping the information fresh. Continues until `stop`.
+    func start() {
+        guard let source, updates == nil else { return }
+        isLoading = updatedAt == nil
+        updates = Task {
+            await readSaved(from: source)
+            while !Task.isCancelled {
+                await refresh(from: source)
+                isLoading = false
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    func stop() {
+        updates?.cancel()
+        updates = nil
+        triedAt = [:]  // downloads were cut off, so a new trip asks again at once
+        matching?.cancel()
+        path = nil; followed = nil
+        overview = RoadOverview(); position = 0
+        beginTrip()
+    }
+
+    /// Forgets which notices have been shown.
+    func beginTrip() {
+        scheduler.reset()
+        warnedCamera = nil
+        notice = nil; weather = nil; speedCameraDistance = nil
+    }
+
+    func show(_ path: RoutePath) {
+        followed = nil
+        match(path)
+    }
+
+    /// Without a route: looks along the road the car is on. Call every few seconds.
+    func follow(_ vehicle: Vehicle) {
+        guard vehicle.course != nil else { return }
+        followed = vehicle
+        match(nil)
+    }
+
+    func dismissNotice() {
+        scheduler.dismiss()
+        notice = nil
+    }
+
+    // MARK: Data
+
+    private func readSaved(from source: any RoadSource) async {
+        for feed in RoadFeed.allCases where fetchedAt[feed] == nil {
+            guard let saved = await source.saved(feed), Date.now.timeIntervalSince(saved.date) < feed.maximumAge else { continue }
+            await apply(saved.data, feed, date: saved.date)
+        }
+        rematch()
+    }
+
+    private func isDue(_ feed: RoadFeed, _ now: Date) -> Bool {
+        if let tried = triedAt[feed], now.timeIntervalSince(tried) < 60 { return false }
+        guard let fetched = fetchedAt[feed] else { return true }
+        let age = now.timeIntervalSince(fetched)
+        // A stretch that is new since the lines were fetched. Not asked for more than daily, in case it never gets a line.
+        if feed == .stretchLines, info.lacksLines, age > 24 * 3600 { return true }
+        return age >= feed.refreshInterval
+    }
+
+    private func refresh(from source: any RoadSource) async {
+        let now = Date.now
+        for feed in RoadFeed.allCases where info.isStale(fetchedAt[feed], feed, now) { info.remove(feed) }
+        let due = RoadFeed.allCases.filter { isDue($0, now) }
+        for feed in due { triedAt[feed] = now }
+        await withTaskGroup(of: (RoadFeed, Data?).self) { group in
+            for feed in due { group.addTask { (feed, try? await source.fetch(feed)) } }
+            for await (feed, data) in group {
+                guard !Task.isCancelled, let data else { continue }
+                await apply(data, feed, date: now)
+                rematch()
+            }
+        }
+        guard !Task.isCancelled else { return }
+        missing = Set(RoadFeed.allCases.filter { info.isStale(fetchedAt[$0], $0, .now) })
+        if !due.isEmpty { rematch() }
+    }
+
+    private func apply(_ data: Data, _ feed: RoadFeed, date: Date) async {
+        let old = info
+        let new = await Task.detached(priority: .utility) { () -> RoadInfo? in
+            var info = old
+            do { try info.read(data, from: feed) } catch { return nil }
+            return info
+        }.value
+        guard let new else { return }
+        info = new
+        fetchedAt[feed] = date
+        missing.remove(feed)
+        updatedAt = fetchedAt[.incidents]
+        if feed == .incidents { isLoading = false }
+    }
+
+    private func rematch() { match(path) }
+
+    private func match(_ route: RoutePath?) {
+        if followed == nil { path = route }
+        let followed = followed
+        guard followed != nil || route != nil else { return }
+        matching?.cancel()
+        let info = info, config = config
+        matching = Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (RoutePath, RoadOverview)? in
+                let path = followed.flatMap { info.roadAhead(of: $0.coordinate, course: $0.course ?? 0, speed: $0.speed, config: config) } ?? route
+                return path.map { ($0, RoadMatcher(path: $0, config: config).overview(of: info, at: .now)) }
+            }.value
+            guard !Task.isCancelled, let (path, overview) = result else { return }
+            if followed != nil { position = 0 }
+            self.path = path
+            self.overview = overview
+        }
+    }
+
+    // MARK: While driving
+
+    struct Moment {
+        var vehicle: Vehicle
+        /// Meters along the route, or nil without a route.
+        var traveled: Double?
+        /// Meters per second expected over the next minutes.
+        var pace: Double
+        var timeToTurn: TimeInterval?
+        /// A place is being suggested.
+        var isBusy: Bool
+        var now: TimeInterval
+    }
+
+    /// Call every second.
+    /// - Returns: A text to read aloud, when something new came up.
+    func update(_ moment: Moment, settings: AppSettings) -> String? {
+        guard isAvailable, let path else { return nil }
+        let expected = moment.traveled ?? position
+        position = path.position(of: moment.vehicle.coordinate, near: expected) ?? expected
+        weather = overview.weather(at: position, on: .now, config: config)
+            ?? info.weather(near: moment.vehicle.coordinate, on: .now, config: config)
+
+        var spoken: [String] = []
+        let camera = settings.speedCameraWarnings ? overview.speedCamera(ahead: position, speed: moment.vehicle.speed, config: config) : nil
+        speedCameraDistance = camera.map { $0.start - position }
+        if let camera, warnedCamera?.id != camera.item.id || moment.now - (warnedCamera?.time ?? 0) > 600 {
+            warnedCamera = (camera.item.id, moment.now)
+            spoken.append(String(localized: "Fartkamera längre fram."))
+        }
+
+        var ready = overview
+        prefetchPictures(moment, settings)
+        ready.cameras.removeAll { !RoadPictures.isLoaded($0.item) }
+        let shown = scheduler.update(.init(now: moment.now, position: position, pace: moment.pace, timeToTurn: moment.timeToTurn, warnings: settings.roadWarnings,
+                                           picturesWhenNeeded: settings.cameraPictures == .whenNeeded, isBusy: moment.isBusy), overview: ready)
+        if shown != notice {
+            let isNew = shown?.key != notice?.key
+            notice = shown
+            if isNew, let shown, let text = RoadTexts.spoken(shown, from: position) { spoken.append(text) }
+        }
+        return spoken.isEmpty ? nil : spoken.joined(separator: " ")
+    }
+
+    /// Fetches pictures ahead of time, so a card never opens with an empty frame.
+    private func prefetchPictures(_ moment: Moment, _ settings: AppSettings) {
+        let near = overview.cameras.filter {
+            let time = ($0.start - position) / max(moment.pace, 5)
+            return time >= config.cameraLatest && time <= config.cameraEarliest + 60
+                && (settings.cameraPictures == .always || overview.needsPicture($0, config: config))
+        }.prefix(3)
+        RoadPictures.prefetch(near.map(\.item))
+    }
+}
+
+private extension RoadInfo {
+    func isStale(_ fetched: Date?, _ feed: RoadFeed, _ now: Date) -> Bool { fetched.map { now.timeIntervalSince($0) >= feed.maximumAge } ?? true }
+}
