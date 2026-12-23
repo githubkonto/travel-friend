@@ -1,0 +1,84 @@
+import Foundation
+
+/// A route line that can answer "where along the route is this point?" quickly.
+public struct RoutePath: Sendable {
+    public struct Projection: Hashable, Sendable {
+        /// Meters from the start of the route.
+        public var distanceAlong: Double
+        /// Straight-line meters from the route.
+        public var offset: Double
+    }
+
+    struct Chunk: Sendable {
+        var segments: Range<Int>
+    }
+
+    public let coordinates: [Coordinate]
+    public let cumulative: [Double]
+    public let duration: TimeInterval
+    let chunks: [Chunk]
+
+    public var length: Double { cumulative.last ?? 0 }
+
+    /// Returns nil when there are fewer than two points or the route has no length.
+    public init?(coordinates: [Coordinate], duration: TimeInterval, chunkLength: Double = 8_000) {
+        guard coordinates.count >= 2 else { return nil }
+        var cumulative = [0.0]
+        cumulative.reserveCapacity(coordinates.count)
+        for i in 1..<coordinates.count {
+            cumulative.append(cumulative[i - 1] + coordinates[i - 1].distance(to: coordinates[i]))
+        }
+        guard let total = cumulative.last, total > 0 else { return nil }
+
+        var chunks: [Chunk] = []
+        var start = 0
+        for i in 1..<coordinates.count where cumulative[i] - cumulative[start] >= chunkLength || i == coordinates.count - 1 {
+            chunks.append(Chunk(segments: start..<i))
+            start = i
+        }
+        self.coordinates = coordinates
+        self.cumulative = cumulative
+        self.duration = duration
+        self.chunks = chunks
+    }
+
+    /// Nearest point within a range of segments. Uses a local flat projection,
+    /// which is accurate to well under a percent at the distances used here.
+    func project(_ point: Coordinate, segments: Range<Int>) -> Projection {
+        let kLat = Coordinate.metersPerDegree
+        let kLon = kLat * cos(point.latitude * .pi / 180)
+        var best = Double.infinity, bestAlong = 0.0
+        for i in segments {
+            let a = coordinates[i], b = coordinates[i + 1]
+            let ax = (a.longitude - point.longitude) * kLon, ay = (a.latitude - point.latitude) * kLat
+            let dx = (b.longitude - a.longitude) * kLon, dy = (b.latitude - a.latitude) * kLat
+            let squared = dx * dx + dy * dy
+            let t = squared > 0 ? min(1, max(0, -(ax * dx + ay * dy) / squared)) : 0
+            let x = ax + t * dx, y = ay + t * dy
+            let d = x * x + y * y
+            if d < best {
+                best = d
+                bestAlong = cumulative[i] + t * (cumulative[i + 1] - cumulative[i])
+            }
+        }
+        return Projection(distanceAlong: bestAlong, offset: best.squareRoot())
+    }
+
+    public func project(_ point: Coordinate) -> Projection {
+        project(point, segments: 0..<(coordinates.count - 1))
+    }
+
+    public func coordinate(at distance: Double) -> Coordinate {
+        let d = min(max(0, distance), length)
+        var low = 0, high = cumulative.count - 1
+        while high - low > 1 {
+            let mid = (low + high) / 2
+            if cumulative[mid] <= d { low = mid } else { high = mid }
+        }
+        let span = cumulative[high] - cumulative[low]
+        let t = span > 0 ? (d - cumulative[low]) / span : 0
+        let a = coordinates[low], b = coordinates[high]
+        return Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                          longitude: a.longitude + (b.longitude - a.longitude) * t)
+    }
+}

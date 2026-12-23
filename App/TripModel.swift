@@ -1,0 +1,291 @@
+import Foundation
+import Observation
+import TravelCore
+
+/// Holds the trip from choosing a destination to arriving, and decides what the screens show.
+@MainActor @Observable
+final class TripModel {
+    enum Phase: Equatable { case home, planning, driving, exploring, arrived }
+    enum Problem: Equatable { case noPosition, noRoute, noPlaces }
+
+    private(set) var phase = Phase.home
+    private(set) var vehicle: Vehicle?
+    private(set) var guidance: Guidance?
+    private(set) var routes: [RouteOption] = []
+    private(set) var selectedRoute = 0
+    private(set) var isLoading = false
+    private(set) var stops: [Stop] = []
+    private(set) var suggestion: PlaceCandidate?
+    /// Before the trip: the best places along the route. While driving: what lies ahead, for the map and list.
+    private(set) var places: [PlaceCandidate] = []
+    var problem: Problem?
+    /// Set by "Jag är passagerare", for the rest of the trip.
+    var isPassenger = false
+
+    let settings: AppSettings
+    let backend: any NavigationBackend
+    @ObservationIgnored private let speech = SpeechService()
+    @ObservationIgnored private let store: PlaceStore?
+    @ObservationIgnored private var scheduler = SuggestionScheduler()
+    @ObservationIgnored private let config = SuggestionConfig()
+    @ObservationIgnored private var candidates: [PlaceCandidate] = []
+    @ObservationIgnored private var path: RoutePath?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var planSearch: Task<Void, Never>?
+    @ObservationIgnored private var isRefreshing = false
+    /// Changes when a trip starts or ends, so late answers for an old trip are ignored.
+    @ObservationIgnored private var trip = 0
+
+    init(backend: any NavigationBackend, settings: AppSettings, database: URL?) {
+        self.backend = backend
+        self.settings = settings
+        store = database.flatMap { try? PlaceStore(url: $0) }
+        if store == nil { problem = .noPlaces }
+        backend.onEvent = { [weak self] in self?.handle($0) }
+    }
+
+    var destination: Stop? { stops.last }
+    var isMoving: Bool { (vehicle?.speed ?? 0) > 1.5 }
+    /// Reading long texts is for passengers, or when the car stands still.
+    var mayReadDetails: Bool { !(phase == .driving || phase == .exploring) || !isMoving || isPassenger }
+
+    // MARK: Before the trip
+
+    func plan(to destination: Stop) async {
+        stops = [destination]
+        phase = .planning
+        await replan()
+    }
+
+    func selectRoute(_ id: Int) async {
+        selectedRoute = id
+        await backend.selectRoute(id)
+        findPlacesForPlan()
+    }
+
+    func isAdded(_ place: Place) -> Bool { stops.contains { $0.placeID == place.id } }
+
+    func toggleStop(_ candidate: PlaceCandidate) async {
+        if let index = stops.firstIndex(where: { $0.placeID == candidate.id }) {
+            stops.remove(at: index)
+        } else {
+            stops = inserting(candidate)
+        }
+        await replan(keepPlaces: true)
+    }
+
+    func cancelPlan() {
+        backend.clearPlan()
+        resetTrip()
+        phase = .home
+    }
+
+    private func inserting(_ candidate: PlaceCandidate) -> [Stop] {
+        var stops = stops
+        let stop = Stop(name: candidate.place.name, coordinate: candidate.place.coordinate, placeID: candidate.id)
+        // Keep stops in driving order: before the first stop that lies further along the route.
+        let along = path.map { path in { (c: Coordinate) in path.project(c).distanceAlong } }
+        let index = along.flatMap { along in stops.dropLast().firstIndex { along($0.coordinate) > along(stop.coordinate) } }
+        stops.insert(stop, at: index ?? max(0, stops.count - 1))
+        return stops
+    }
+
+    private func replan(keepPlaces: Bool = false) async {
+        trip += 1
+        let current = trip
+        isLoading = true
+        do {
+            let found = try await backend.planRoutes(to: stops)
+            guard current == trip else { return }
+            guard !found.isEmpty else { throw NavigationFailure.noRoute }
+            routes = found
+            selectedRoute = 0
+            problem = nil
+            if !keepPlaces || path == nil { findPlacesForPlan() }
+        } catch {
+            guard current == trip else { return }
+            problem = (error as? NavigationFailure) == .noPosition ? .noPosition : .noRoute
+        }
+        isLoading = false
+    }
+
+    private func findPlacesForPlan() {
+        planSearch?.cancel()
+        guard let store, routes.indices.contains(selectedRoute) else { return }
+        let route = routes[selectedRoute], categories = settings.categories, ranker = SuggestionRanker(config: config)
+        path = route.path
+        places = []
+        planSearch = Task {
+            let best = await Task.detached(priority: .userInitiated) {
+                let found = try? CorridorSearch(store: store).candidates(along: route.path, from: ranker.config.skippedAtStart, minimumScore: ranker.config.minimumListScore, categories: categories)
+                return ranker.top(20, of: found ?? []).map { candidate in
+                    var candidate = candidate
+                    candidate.distanceAhead += ranker.config.skippedAtStart
+                    return candidate
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            places = best
+            // Ask the router only about the most attractive places; the rest keep "ca".
+            for candidate in best.sorted(by: { ranker.value(of: $0) > ranker.value(of: $1) }).prefix(5) {
+                guard let detour = await exactDetour(candidate, baseline: route.duration), !Task.isCancelled else { continue }
+                setDetour(detour, for: candidate.id)
+            }
+        }
+    }
+
+    // MARK: Driving
+
+    func startTrip() {
+        do { try backend.startGuidance() } catch { problem = .noRoute; return }
+        phase = .driving
+        beginLiveSuggestions()
+    }
+
+    func startExploring() {
+        resetTrip()
+        backend.startFreeDrive()
+        phase = .exploring
+        beginLiveSuggestions()
+    }
+
+    func endTrip() {
+        backend.stop()
+        resetTrip()
+        phase = .home
+    }
+
+    func acceptSuggestion() async {
+        guard let accepted = suggestion else { return }
+        dismissSuggestion()
+        await add(accepted)
+    }
+
+    /// Adds a stop to the trip, or drives there when there is no trip.
+    func add(_ candidate: PlaceCandidate) async {
+        let current = trip
+        let previous = stops
+        stops = inserting(candidate)
+        do {
+            if phase == .exploring {
+                _ = try await backend.planRoutes(to: stops)
+                guard current == trip else { return }
+                try backend.startGuidance()
+                phase = .driving
+            } else {
+                try await backend.updateStops(stops)
+            }
+        } catch {
+            guard current == trip else { return }
+            stops = previous
+            problem = .noRoute
+        }
+    }
+
+    func dismissSuggestion() {
+        scheduler.resolve(now: now)
+        suggestion = nil
+    }
+
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    private func handle(_ event: NavigationEvent) {
+        switch event {
+        case .vehicle(let vehicle): self.vehicle = vehicle
+        case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
+        case .route(let path): self.path = path
+        case .spoken(let text): if settings.voice { speech.sayTurn(text) }
+        case .reachedStop: if phase == .driving, stops.count > 1 { stops.removeFirst() }
+        case .arrived:
+            guard phase == .driving else { return }
+            ticker?.cancel()
+            suggestion = nil
+            phase = .arrived
+        }
+    }
+
+    private func resetTrip() {
+        trip += 1
+        ticker?.cancel()
+        planSearch?.cancel()
+        speech.silence()
+        scheduler.reset()
+        stops = []; routes = []; places = []; candidates = []
+        guidance = nil; suggestion = nil; path = nil; problem = nil
+        isPassenger = false
+        isLoading = false
+    }
+
+    private func beginLiveSuggestions() {
+        planSearch?.cancel()
+        scheduler.reset()
+        ticker?.cancel()
+        ticker = Task {
+            var second = 0
+            while !Task.isCancelled {
+                if second % 5 == 0 { await refreshCandidates() }
+                updateSuggestion()
+                second += 1
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func refreshCandidates() async {
+        guard let store, let vehicle, !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        let current = trip, categories = settings.categories, minimum = config.minimumListScore
+        let added = Set(stops.compactMap(\.placeID))
+        let route = phase == .driving ? path : nil, traveled = guidance?.distanceTraveled ?? 0
+        let found = await Task.detached(priority: .utility) { () -> [PlaceCandidate] in
+            if let route {
+                return (try? CorridorSearch(store: store).candidates(along: route, from: traveled, lookahead: max(vehicle.speed, 14) * 900,
+                                                                     width: 8_000, minimumScore: minimum, categories: categories)) ?? []
+            }
+            guard let course = vehicle.course else { return [] }
+            return (try? AheadSearch(store: store).candidates(from: vehicle.coordinate, course: course, speed: vehicle.speed,
+                                                              minimumScore: minimum, categories: categories)) ?? []
+        }.value
+        guard current == trip, !Task.isCancelled else { return }
+        candidates = found.filter { !added.contains($0.id) }
+        places = SuggestionRanker(config: config).top(12, of: candidates)
+        let upcoming = candidates.filter { $0.timeAhead <= config.earliestNotice + 120 && $0.place.score >= config.minimumLiveScore }
+        Task(priority: .utility) { await PictureLoader.prefetch(SuggestionRanker(config: config).top(3, of: upcoming).map(\.place)) }
+    }
+
+    private func updateSuggestion() {
+        guard settings.liveSuggestions else {
+            if suggestion != nil { dismissSuggestion() }
+            return
+        }
+        // Until the first guidance update we do not know how close the next turn is.
+        if phase == .driving, guidance == nil { return }
+        let shown = scheduler.update(now: now, timeToTurn: phase == .driving ? guidance?.stepDurationRemaining : nil, candidates: candidates)
+        guard shown?.id != suggestion?.id else { return }
+        suggestion = shown
+        guard let shown else { return }
+        if settings.spokenSuggestions, settings.voice {
+            speech.saySuggestion(String(localized: "Snart: \(shown.place.name)."))
+        }
+        guard phase == .driving, let baseline = guidance?.durationRemaining else { return }
+        Task {
+            if let detour = await exactDetour(shown, baseline: baseline), suggestion?.id == shown.id {
+                suggestion?.detour = detour
+                suggestion?.detourIsExact = true
+            }
+        }
+    }
+
+    private func exactDetour(_ candidate: PlaceCandidate, baseline: TimeInterval) async -> TimeInterval? {
+        let withStop = inserting(candidate)
+        guard withStop.count > 1, let time = try? await backend.travelTime(to: withStop) else { return nil }
+        return max(0, time - baseline)
+    }
+
+    private func setDetour(_ detour: TimeInterval, for id: Int64) {
+        guard let index = places.firstIndex(where: { $0.id == id }) else { return }
+        places[index].detour = detour
+        places[index].detourIsExact = true
+    }
+}

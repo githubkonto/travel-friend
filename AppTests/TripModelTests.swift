@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+import TravelCore
+@testable import TravelFriend
+
+/// Navigation engine under the test's control.
+@MainActor
+private final class FakeBackend: NavigationBackend {
+    var onEvent: ((NavigationEvent) -> Void)?
+    var plannedStops: [[Stop]] = []
+    var updatedStops: [[Stop]] = []
+    var started = 0, stopped = 0, freeDrives = 0
+    var fails = false
+    var delay: Duration?
+    // Along Omberg, past Alvastra, to Vadstena and Motala.
+    let path = RoutePath(coordinates: [(58.235, 14.655), (58.290, 14.672), (58.345, 14.715), (58.446, 14.888), (58.538, 15.036)]
+        .map { Coordinate(latitude: $0.0, longitude: $0.1) }, duration: 2_000)!
+
+    func planRoutes(to stops: [Stop]) async throws -> [RouteOption] {
+        plannedStops.append(stops)
+        if let delay { try? await Task.sleep(for: delay) }
+        if fails { throw NavigationFailure.noPosition }
+        return [RouteOption(id: 0, name: "Väg 50", path: path, distance: path.length, duration: path.duration)]
+    }
+    func selectRoute(_ id: Int) async {}
+    func clearPlan() {}
+    func startGuidance() throws { started += 1; onEvent?(.route(path)) }
+    func startFreeDrive() { freeDrives += 1 }
+    func stop() { stopped += 1 }
+    func updateStops(_ stops: [Stop]) async throws {
+        if fails { throw NavigationFailure.noRoute }
+        updatedStops.append(stops)
+    }
+    func travelTime(to stops: [Stop]) async throws -> TimeInterval { 2_000 + Double(stops.count - 1) * 420 }
+
+    func drive(traveled: Double = 0, timeToTurn: TimeInterval = 600) {
+        onEvent?(.vehicle(Vehicle(coordinate: path.coordinate(at: traveled), course: 10, speed: 22)))
+        onEvent?(.guidance(Guidance(steps: [], stepIndex: 0, stepDistanceRemaining: 9_000, stepDurationRemaining: timeToTurn,
+                                    distanceRemaining: path.length - traveled, durationRemaining: 2_000, distanceTraveled: traveled)))
+    }
+}
+
+@MainActor @Suite(.serialized) struct TripModelTests {
+    private let backend = FakeBackend()
+    private let trip: TripModel
+    private let motala = Stop(name: "Motala", coordinate: Coordinate(latitude: 58.538, longitude: 15.036))
+
+    init() throws {
+        let store = UserDefaults(suiteName: "tests")!
+        store.removePersistentDomain(forName: "tests")
+        store.set(false, forKey: "voice")
+        trip = TripModel(backend: backend, settings: AppSettings(store: store),
+                         database: Bundle.main.url(forResource: "places", withExtension: "sqlite"))
+    }
+
+    private func wait(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(condition())
+    }
+
+    @Test func planFindsPlacesAndConfirmsDetours() async throws {
+        await trip.plan(to: motala)
+        #expect(trip.phase == .planning)
+        try await wait { trip.places.contains(where: \.detourIsExact) }
+        #expect(trip.places.allSatisfy { $0.distanceAhead >= 3_000 })
+        #expect(trip.places.first(where: \.detourIsExact)?.detour == 420)
+    }
+
+    @Test func stopsAreKeptInDrivingOrder() async throws {
+        await trip.plan(to: motala)
+        try await wait { trip.places.count >= 3 }
+        let first = trip.places.first!, last = trip.places.last!
+        await trip.toggleStop(last)
+        await trip.toggleStop(first)
+        #expect(backend.plannedStops.last?.map(\.name) == [first.place.name, last.place.name, "Motala"])
+        await trip.toggleStop(last)
+        #expect(backend.plannedStops.last?.map(\.name) == [first.place.name, "Motala"])
+    }
+
+    @Test func missingPositionIsExplained() async {
+        backend.fails = true
+        await trip.plan(to: motala)
+        #expect(trip.problem == .noPosition)
+        #expect(!trip.isLoading)
+    }
+
+    @Test func cancelledPlanIgnoresLateAnswer() async throws {
+        backend.delay = .milliseconds(100)
+        let planning = Task { await trip.plan(to: motala) }
+        try await wait { trip.phase == .planning && !backend.plannedStops.isEmpty }
+        trip.cancelPlan()
+        await planning.value
+        #expect(trip.phase == .home)
+        #expect(trip.routes.isEmpty)
+        #expect(!trip.isLoading)
+    }
+
+    @Test func liveSuggestionCanBeAddedAsStop() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        #expect(trip.phase == .driving)
+        backend.drive()
+        try await wait { trip.suggestion?.detourIsExact == true }
+        let name = trip.suggestion!.place.name
+        await trip.acceptSuggestion()
+        #expect(trip.suggestion == nil)
+        #expect(backend.updatedStops.last?.map(\.name) == [name, "Motala"])
+    }
+
+    @Test func noSuggestionCloseToATurn() async throws {
+        await trip.plan(to: motala)
+        backend.onEvent?(.vehicle(Vehicle(coordinate: backend.path.coordinates[0], course: 10, speed: 22)))
+        trip.startTrip()
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(trip.suggestion == nil, "the distance to the next turn is not known yet")
+        backend.drive(timeToTurn: 15)
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(trip.suggestion == nil)
+        backend.drive(timeToTurn: 600)
+        try await wait { trip.suggestion != nil }
+    }
+
+    @Test func failedStopIsRolledBack() async throws {
+        await trip.plan(to: motala)
+        try await wait { !trip.places.isEmpty }
+        trip.startTrip()
+        backend.fails = true
+        let candidate = try #require(trip.places.first)
+        await trip.add(candidate)
+        #expect(trip.stops == [motala])
+        #expect(trip.problem == .noRoute)
+    }
+
+    @Test func exploringTurnsIntoATripWhenAPlaceIsChosen() async throws {
+        trip.startExploring()
+        backend.drive()
+        #expect(trip.guidance == nil)
+        try await wait { trip.suggestion != nil }
+        await trip.acceptSuggestion()
+        #expect(trip.phase == .driving)
+        #expect(backend.started == 1)
+        #expect(trip.stops.count == 1)
+    }
+
+    @Test func arrivalAndNewTrip() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.onEvent?(.arrived)
+        #expect(trip.phase == .arrived)
+        #expect(trip.destination?.name == "Motala")
+        trip.endTrip()
+        #expect(trip.phase == .home)
+        #expect(trip.stops.isEmpty && backend.stopped == 1)
+    }
+}

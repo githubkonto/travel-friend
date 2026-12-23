@@ -1,0 +1,47 @@
+name: TravelFriend
+options:
+  deploymentTarget: { iOS: "18.0" }
+  developmentLanguage: sv
+  createIntermediateGroups: true
+configFiles: { Debug: Config/App.xcconfig, Release: Config/App.xcconfig }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+packages:
+  TravelCore: { path: Packages/TravelCore }
+  MapboxNavigation: { url: https://github.com/mapbox/mapbox-navigation-ios.git, from: 3.37.1 }
+targets:
+  TravelFriend:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: TravelCore
+      - package: MapboxNavigation
+        product: MapboxNavigationCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Travel Friend
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        MBXAccessToken: $(MAPBOX_PUBLIC_TOKEN)
+        UILaunchScreen: {}
+        UIBackgroundModes: [location, audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocationWhenInUseUsageDescription: Din position används för att visa vägen och hitta sevärda platser längs resan.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Din position används för att fortsätta vägledningen när skärmen är släckt.
+  TravelFriendTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies: [{ target: TravelFriend }, { package: TravelCore }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: se.travelfriend.app.tests }
+schemes:
+  TravelFriend:
+    build: { targets: { TravelFriend: all } }
+    test: { targets: [TravelFriendTests] }

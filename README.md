@@ -1,0 +1,39 @@
+# Travel Friend
+
+iPhone car navigation in Swedish that suggests places worth stopping for, along a planned route or while just driving.
+
+## Set up
+
+1. Xcode 27 with its license accepted: `sudo xcodebuild -license`
+2. `brew install xcodegen osmium-tool`
+3. Copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig` and paste your public Mapbox token (`pk.…`) from
+   <https://console.mapbox.com/account/access-tokens/>. No secret token is needed.
+4. `xcodegen && open TravelFriend.xcodeproj`
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `App/` | The SwiftUI app |
+| `Packages/TravelCore/` | Search, ranking, suggestion timing and turn times. No Mapbox or UI |
+| `Tools/places/` | Builds the place database, see its README |
+| `project.yml` | Xcode project definition; the `.xcodeproj` is generated |
+
+## Test
+
+- Core logic: `swift test --package-path Packages/TravelCore`
+- Trip logic: `xcodebuild test -project TravelFriend.xcodeproj -scheme TravelFriend -destination 'platform=iOS Simulator,name=iPhone 18 Pro'`
+
+Launch arguments in debug builds: `-demo` runs a scripted drive without Mapbox, with `-screen plan|detail|drive|explore`,
+`-pace <times faster>` and `-landscape YES`. `-simulate` uses Mapbox with a simulated car.
+
+Preview suggestions along a rough route:
+
+```
+swift run -c release --package-path Packages/TravelCore places-preview App/Resources/places.sqlite 15 8 59.33,18.07 58.75,17.0 58.41,15.62
+```
+
+## Data credits
+
+Places © OpenStreetMap contributors (ODbL). Facts from Wikidata (CC0). Texts from Swedish Wikipedia (CC BY-SA).
+Pictures from Wikimedia Commons, credited one by one in the app.

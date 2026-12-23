@@ -1,0 +1,180 @@
+import Combine
+import CoreLocation
+import MapboxDirections
+import MapboxNavigationCore
+import TravelCore
+
+/// The only code that talks to Mapbox navigation.
+@MainActor
+final class MapboxBackend: NavigationBackend {
+    var onEvent: ((NavigationEvent) -> Void)?
+
+    let provider: MapboxNavigationProvider
+    let plannedRoutes = CurrentValueSubject<NavigationRoutes?, Never>(nil)
+    private let permission = CLLocationManager()
+    private var allRoutes: NavigationRoutes?
+    private var subscriptions: Set<AnyCancellable> = []
+    private var routeID: RouteId?
+    private var steps: [GuidanceStep] = []
+    private var legStart: [Int] = []
+
+    static var hasToken: Bool {
+        let token = Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String ?? ""
+        return token.hasPrefix("pk.") && !token.contains("replace-me")
+    }
+
+    init(simulated: Bool) {
+        provider = MapboxNavigationProvider(coreConfig: CoreConfig(
+            locationSource: simulated ? .simulation(initialLocation: CLLocation(latitude: 59.3303, longitude: 18.0586)) : .live,
+            locale: Locale(identifier: "sv_SE"),
+            disableBackgroundTrackingLocation: false,
+            ttsConfig: .localOnly
+        ))
+        permission.requestWhenInUseAuthorization()
+        subscribe()
+    }
+
+    private var navigation: NavigationController { provider.navigation() }
+
+    private func subscribe() {
+        navigation.locationMatching.receive(on: DispatchQueue.main).sink { [weak self] state in
+            MainActor.assumeIsolated { self?.report(state) }
+        }.store(in: &subscriptions)
+        navigation.routeProgress.receive(on: DispatchQueue.main).sink { [weak self] state in
+            MainActor.assumeIsolated { if let progress = state?.routeProgress { self?.report(progress) } }
+        }.store(in: &subscriptions)
+        navigation.voiceInstructions.receive(on: DispatchQueue.main).sink { [weak self] state in
+            MainActor.assumeIsolated { self?.onEvent?(.spoken(state.spokenInstruction.text)) }
+        }.store(in: &subscriptions)
+        navigation.waypointsArrival.receive(on: DispatchQueue.main).sink { [weak self] status in
+            MainActor.assumeIsolated {
+                if status.event is WaypointArrivalStatus.Events.ToFinalDestination { self?.onEvent?(.arrived) }
+                if status.event is WaypointArrivalStatus.Events.ToWaypoint { self?.onEvent?(.reachedStop) }
+            }
+        }.store(in: &subscriptions)
+    }
+
+    private func report(_ state: MapMatchingState) {
+        let location = state.enhancedLocation
+        onEvent?(.vehicle(Vehicle(
+            coordinate: Coordinate(location.coordinate),
+            course: location.course >= 0 ? location.course : nil,
+            speed: max(0, location.speed),
+            speedLimit: state.speedLimit.value.map { Int($0.converted(to: .kilometersPerHour).value.rounded()) },
+            roadName: state.roadName?.text)))
+    }
+
+    private func report(_ progress: RouteProgress) {
+        if routeID != progress.routeId {
+            routeID = progress.routeId
+            steps = []
+            legStart = []
+            for leg in progress.route.legs {
+                legStart.append(steps.count)
+                steps += leg.steps.map { Self.guidanceStep($0, destination: leg.destination?.name) }
+            }
+            if let path = Self.path(progress.route) { onEvent?(.route(path)) }
+        }
+        guard legStart.indices.contains(progress.legIndex) else { return }
+        let leg = progress.currentLegProgress
+        onEvent?(.guidance(Guidance(
+            steps: steps, stepIndex: legStart[progress.legIndex] + leg.stepIndex,
+            stepDistanceRemaining: leg.currentStepProgress.distanceRemaining,
+            stepDurationRemaining: leg.currentStepProgress.durationRemaining,
+            distanceRemaining: progress.distanceRemaining, durationRemaining: progress.durationRemaining,
+            distanceTraveled: progress.distanceTraveled)))
+    }
+
+    // MARK: Planning
+
+    func planRoutes(to stops: [Stop]) async throws -> [RouteOption] {
+        let routes = try await calculate(stops, alternatives: true)
+        allRoutes = routes
+        plannedRoutes.send(routes)
+        return ([routes.mainRoute.route] + routes.alternativeRoutes.map(\.route)).enumerated().compactMap { index, route in
+            Self.path(route).map {
+                RouteOption(id: index, name: route.legs.map(\.name).filter { !$0.isEmpty }.joined(separator: ", "),
+                            path: $0, distance: route.distance, duration: route.expectedTravelTime)
+            }
+        }
+    }
+
+    func selectRoute(_ id: Int) async {
+        guard let allRoutes else { return }
+        plannedRoutes.send(id == 0 ? allRoutes : await allRoutes.selectingAlternativeRoute(at: id - 1) ?? allRoutes)
+    }
+
+    func clearPlan() {
+        allRoutes = nil
+        plannedRoutes.send(nil)
+    }
+
+    func travelTime(to stops: [Stop]) async throws -> TimeInterval {
+        try await calculate(stops, alternatives: false).mainRoute.route.expectedTravelTime
+    }
+
+    private func calculate(_ stops: [Stop], alternatives: Bool) async throws -> NavigationRoutes {
+        guard let location = navigation.currentLocationMatching?.enhancedLocation ?? permission.location else {
+            throw NavigationFailure.noPosition
+        }
+        var origin = Waypoint(coordinate: location.coordinate)
+        if location.course >= 0, location.speed > 3 {  // do not ask a moving car to turn around
+            origin.heading = location.course
+            origin.headingAccuracy = 60
+        }
+        let options = NavigationRouteOptions(
+            waypoints: [origin] + stops.map { Waypoint(coordinate: $0.coordinate.clLocation, name: $0.name) },
+            locale: Locale(identifier: "sv"), distanceUnit: .kilometer)
+        options.includesAlternativeRoutes = alternatives && stops.count == 1
+        return try await provider.routingProvider().calculateRoutes(options: options).value
+    }
+
+    // MARK: Driving
+
+    func startGuidance() throws {
+        guard let routes = plannedRoutes.value else { throw NavigationFailure.noRoute }
+        provider.tripSession().startActiveGuidance(with: routes, startLegIndex: 0)
+    }
+
+    func startFreeDrive() {
+        clearPlan()
+        provider.tripSession().startFreeDrive()
+    }
+
+    func updateStops(_ stops: [Stop]) async throws {
+        let routes = try await calculate(stops, alternatives: false)
+        provider.tripSession().startActiveGuidance(with: routes, startLegIndex: 0)
+    }
+
+    func stop() {
+        routeID = nil
+        clearPlan()
+        provider.tripSession().setToIdle()
+    }
+
+    // MARK: Conversion
+
+    private static func path(_ route: Route) -> RoutePath? {
+        guard let shape = route.shape else { return nil }
+        return RoutePath(coordinates: shape.coordinates.map(Coordinate.init), duration: route.expectedTravelTime)
+    }
+
+    private static func guidanceStep(_ step: RouteStep, destination: String?) -> GuidanceStep {
+        var road = step.names?.first ?? step.codes?.first ?? ""
+        if step.maneuverType == .arrive {
+            road = destination ?? ""
+        } else if let towards = step.destinations?.first, step.maneuverType == .takeOffRamp || road.isEmpty {
+            road = road.isEmpty ? String(localized: "Mot \(towards)") : String(localized: "\(road) mot \(towards)")
+        }
+        if let exit = step.exitIndex {
+            road = road.isEmpty ? String(localized: "Avfart \(exit)") : String(localized: "Avfart \(exit) · \(road)")
+        }
+        return GuidanceStep(maneuver: step.maneuverType.rawValue, modifier: step.maneuverDirection?.rawValue, road: road,
+                            distance: step.distance, duration: step.expectedTravelTime)
+    }
+}
+
+extension Coordinate {
+    init(_ c: CLLocationCoordinate2D) { self.init(latitude: c.latitude, longitude: c.longitude) }
+    var clLocation: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}

@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+Config/Secrets.xcconfig
+Tools/places/cache/
+Tools/places/__pycache__/

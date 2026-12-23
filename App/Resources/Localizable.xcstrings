@@ -1,0 +1,380 @@
+{
+  "sourceLanguage" : "sv",
+  "strings" : {
+    "%@ fram" : {
+
+    },
+    "%@ fram · %@ omväg" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ fram · %2$@ omväg"
+          }
+        }
+      }
+    },
+    "%@ fram · ca %@ omväg" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ fram · ca %2$@ omväg"
+          }
+        }
+      }
+    },
+    "%@ fram · längs vägen" : {
+
+    },
+    "%@ in på resan" : {
+
+    },
+    "%@ mot %@" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ mot %2$@"
+          }
+        }
+      }
+    },
+    "%@ omväg" : {
+
+    },
+    "%lld stopp på vägen" : {
+
+    },
+    "Adress eller plats" : {
+
+    },
+    "Akvarium" : {
+
+    },
+    "Av" : {
+
+    },
+    "Avbryt" : {
+
+    },
+    "Äventyrspark" : {
+
+    },
+    "Avfart %lld" : {
+
+    },
+    "Avfart %lld · %@" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Avfart %1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "Avsluta resan" : {
+
+    },
+    "Bad" : {
+
+    },
+    "Badplats" : {
+
+    },
+    "Bild: %@, %@, via Wikimedia Commons" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Bild: %1$@, %2$@, via Wikimedia Commons"
+          }
+        }
+      }
+    },
+    "ca %@ omväg" : {
+
+    },
+    "Djurpark" : {
+
+    },
+    "Du är framme" : {
+
+    },
+    "Fäbod" : {
+
+    },
+    "Familj och aktiviteter" : {
+
+    },
+    "Fartyg" : {
+
+    },
+    "Fästning" : {
+
+    },
+    "Förbereder vägledningen" : {
+
+    },
+    "Fornlämning" : {
+
+    },
+    "Förslag" : {
+
+    },
+    "Förslag under resan" : {
+
+    },
+    "Fortsätt" : {
+
+    },
+    "Framme" : {
+
+    },
+    "Fyr" : {
+
+    },
+    "Gårdsbutik" : {
+
+    },
+    "Glass" : {
+
+    },
+    "Grotta" : {
+
+    },
+    "Gruva" : {
+
+    },
+    "Hastighetsgräns %lld" : {
+
+    },
+    "Herrgård" : {
+
+    },
+    "Historia och kultur" : {
+
+    },
+    "Historisk byggnad" : {
+
+    },
+    "Industriminne" : {
+
+    },
+    "Ingen väg hittades. Försök igen." : {
+
+    },
+    "Inget just nu" : {
+
+    },
+    "Inställningar" : {
+
+    },
+    "Inte nu" : {
+
+    },
+    "Jag är passagerare" : {
+
+    },
+    "Jag är passagerare, visa mer" : {
+
+    },
+    "Kafé" : {
+
+    },
+    "Källor" : {
+
+    },
+    "Kartnyckel saknas" : {
+
+    },
+    "Klar" : {
+
+    },
+    "Klippformation" : {
+
+    },
+    "km/h" : {
+
+    },
+    "Kommande svängar" : {
+
+    },
+    "Konstgalleri" : {
+
+    },
+    "Kontrollera uppkopplingen och försök igen." : {
+
+    },
+    "Kör hit" : {
+
+    },
+    "Kvar" : {
+
+    },
+    "Kvarn" : {
+
+    },
+    "Kyrka" : {
+
+    },
+    "Lägg in en publik Mapbox-nyckel i Config/Secrets.xcconfig och bygg om appen." : {
+
+    },
+    "Lägg till" : {
+
+    },
+    "Lägg till stopp" : {
+
+    },
+    "Längs vägen" : {
+
+    },
+    "Läs mer på Wikipedia" : {
+
+    },
+    "Läs upp förslag" : {
+
+    },
+    "Lekplats" : {
+
+    },
+    "Letar efter platser framåt" : {
+
+    },
+    "Listan är till för passagerare" : {
+
+    },
+    "Mat och fika" : {
+
+    },
+    "Minigolf" : {
+
+    },
+    "Monument" : {
+
+    },
+    "Mot %@" : {
+
+    },
+    "Museum" : {
+
+    },
+    "Nationalpark" : {
+
+    },
+    "Natur och utsikt" : {
+
+    },
+    "Naturreservat" : {
+
+    },
+    "Nöjespark" : {
+
+    },
+    "Nya platser dyker upp längre fram." : {
+
+    },
+    "Öppettider enligt OpenStreetMap" : {
+
+    },
+    "Plats: © OpenStreetMaps bidragsgivare" : {
+
+    },
+    "Platser framåt" : {
+
+    },
+    "Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Karta och vägledning: Mapbox." : {
+
+    },
+    "Platserna kunde inte läsas in" : {
+
+    },
+    "Resmål" : {
+
+    },
+    "Restaurang" : {
+
+    },
+    "Röst av eller på" : {
+
+    },
+    "Röstvägledning" : {
+
+    },
+    "Ruin" : {
+
+    },
+    "Runsten" : {
+
+    },
+    "Sevärdhet" : {
+
+    },
+    "Slott" : {
+
+    },
+    "Snart: %@." : {
+
+    },
+    "Sökningen misslyckades" : {
+
+    },
+    "Starta" : {
+
+    },
+    "Stoppet kunde inte läggas till" : {
+
+    },
+    "Sträcka" : {
+
+    },
+    "Ta bort stopp" : {
+
+    },
+    "Text: Wikipedia (CC BY-SA) och Wikidata" : {
+
+    },
+    "Tillagd" : {
+
+    },
+    "Upptäck" : {
+
+    },
+    "Upptäck utan mål" : {
+
+    },
+    "Utsikt" : {
+
+    },
+    "Vägledning" : {
+
+    },
+    "Vart vill du åka?" : {
+
+    },
+    "Vattenfall" : {
+
+    },
+    "Vi hittade inga utvalda platser längs den här vägen." : {
+
+    },
+    "Vi hittar inte din position. Kontrollera platstjänster." : {
+
+    },
+    "Visa platser inom" : {
+
+    },
+    "Visar avstånd och tid till de närmaste svängarna under resan." : {
+
+    },
+    "Visar eller döljer kommande svängar" : {
+
+    },
+    "Webbplats" : {
+
+    }
+  },
+  "version" : "1.0"
+}

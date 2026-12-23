@@ -1,0 +1,4 @@
+#include? "Secrets.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = se.travelfriend.app
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1

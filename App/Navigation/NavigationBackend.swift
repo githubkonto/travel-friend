@@ -1,0 +1,73 @@
+import Foundation
+import TravelCore
+
+struct Vehicle: Equatable, Sendable {
+    var coordinate: Coordinate
+    var course: Double?
+    /// Meters per second.
+    var speed: Double
+    var speedLimit: Int?
+    var roadName: String?
+}
+
+struct Guidance: Equatable, Sendable {
+    /// All steps of the route, across stops.
+    var steps: [GuidanceStep]
+    var stepIndex: Int
+    var stepDistanceRemaining: Double
+    var stepDurationRemaining: TimeInterval
+    var distanceRemaining: Double
+    var durationRemaining: TimeInterval
+    var distanceTraveled: Double
+
+    func upcoming(_ count: Int) -> [UpcomingManeuver] {
+        upcomingManeuvers(steps: steps, currentIndex: stepIndex, distanceRemaining: stepDistanceRemaining,
+                          durationRemaining: stepDurationRemaining, count: count)
+    }
+}
+
+struct Stop: Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var name: String
+    var coordinate: Coordinate
+    var placeID: Int64?
+}
+
+struct RouteOption: Identifiable, Sendable {
+    var id: Int
+    var name: String
+    var path: RoutePath
+    var distance: Double
+    var duration: TimeInterval
+}
+
+enum NavigationEvent {
+    case vehicle(Vehicle)
+    case guidance(Guidance)
+    /// A new route line, at the start, after rerouting or when stops change.
+    case route(RoutePath)
+    case spoken(String)
+    case reachedStop
+    case arrived
+}
+
+enum NavigationFailure: Error {
+    case noPosition, noRoute
+}
+
+/// Everything the app needs from a navigation engine.
+@MainActor
+protocol NavigationBackend: AnyObject {
+    var onEvent: ((NavigationEvent) -> Void)? { get set }
+    /// Calculates routes from the current position and shows them on the map.
+    func planRoutes(to stops: [Stop]) async throws -> [RouteOption]
+    func selectRoute(_ id: Int) async
+    func clearPlan()
+    func startGuidance() throws
+    func startFreeDrive()
+    func stop()
+    /// Changes the stops of the ongoing trip.
+    func updateStops(_ stops: [Stop]) async throws
+    /// Total travel time from here through the stops, without changing anything.
+    func travelTime(to stops: [Stop]) async throws -> TimeInterval
+}

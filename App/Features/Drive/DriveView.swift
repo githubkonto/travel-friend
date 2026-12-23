@@ -1,0 +1,169 @@
+import SwiftUI
+import TravelCore
+
+/// Guidance or free driving, with at most one suggestion at a time.
+struct DriveView: View {
+    @Environment(TripModel.self) private var trip
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.colorScheme) private var scheme
+    @State private var showsPlaces = false
+    @State private var asksPassenger = false
+    var select: (PlaceCandidate) -> Void
+
+    var body: some View {
+        Group {
+            if height == .compact {
+                HStack(alignment: .top, spacing: Theme.spacing) {
+                    VStack { top; Spacer(); bar }.frame(maxWidth: 380)
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing) { HStack(alignment: .top) { speed; buttons }; Spacer(); card }.frame(maxWidth: 380)
+                }
+            } else {
+                VStack(spacing: Theme.spacing) {
+                    top
+                    HStack(alignment: .top) { speed; Spacer(); buttons }
+                    Spacer()
+                    card
+                    bar
+                }
+            }
+        }
+        .padding(.horizontal, Theme.spacing)
+        .padding(.vertical, 6)
+        .animation(.snappy(duration: 0.35), value: trip.suggestion?.id)
+        .sheet(isPresented: $showsPlaces) { UpcomingPlacesView(select: { showsPlaces = false; select($0) }) }
+        .confirmationDialog("Listan är till för passagerare", isPresented: $asksPassenger, titleVisibility: .visible) {
+            Button("Jag är passagerare") { trip.isPassenger = true; showsPlaces = true }
+            Button("Avbryt", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var top: some View {
+        if trip.phase == .exploring {
+            HStack(spacing: 14) {
+                Image(systemName: "binoculars.fill").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Upptäck").font(.system(size: 26, weight: .bold))
+                    Text(trip.vehicle?.roadName ?? String(localized: "Letar efter platser framåt")).font(.system(size: 18)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                }
+                Spacer()
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+            .background(Theme.banner, in: .rect(cornerRadius: Theme.corner, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+        } else if let guidance = trip.guidance, let next = guidance.upcoming(1).first {
+            ManeuverBanner(next: next, timeline: guidance.upcoming(trip.settings.upcomingTurns))
+                .onTapGesture { trip.settings.upcomingTurns = trip.settings.upcomingTurns == 0 ? 3 : 0 }
+                .accessibilityHint("Visar eller döljer kommande svängar")
+        } else {
+            HStack(spacing: 12) { ProgressView().tint(.white); Text("Förbereder vägledningen").font(.headline); Spacer() }
+                .foregroundStyle(.white)
+                .padding(18)
+                .background(Theme.banner, in: .rect(cornerRadius: Theme.corner, style: .continuous))
+        }
+    }
+
+    @ViewBuilder private var speed: some View {
+        if let vehicle = trip.vehicle {
+            let current = Int((vehicle.speed * 3.6).rounded())
+            HStack(spacing: 10) {
+                VStack(spacing: -2) {
+                    Text(verbatim: "\(current)").font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(vehicle.speedLimit.map { current > $0 + 3 } ?? false ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                    Text("km/h").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 52)
+                if let limit = vehicle.speedLimit {
+                    Text(verbatim: "\(limit)")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 46, height: 46)
+                        .background(Color(red: 1, green: 0.85, blue: 0.1), in: .circle)
+                        .overlay { Circle().strokeBorder(.red, lineWidth: 5) }
+                        .accessibilityLabel("Hastighetsgräns \(limit)")
+                }
+            }
+            .padding(8)
+            .background(Theme.surface(scheme), in: .rect(cornerRadius: 18, style: .continuous))
+            .shadow(color: .black.opacity(0.2), radius: 8, y: 2)
+        }
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 10) {
+            RoundButton(symbol: "list.star", label: "Platser framåt") {
+                if trip.mayReadDetails { showsPlaces = true } else { asksPassenger = true }
+            }
+            RoundButton(symbol: trip.settings.voice ? "speaker.wave.2.fill" : "speaker.slash.fill", label: "Röst av eller på") {
+                trip.settings.voice.toggle()
+            }
+        }
+    }
+
+    @ViewBuilder private var card: some View {
+        if let suggestion = trip.suggestion {
+            SuggestionCard(candidate: suggestion, acceptTitle: trip.phase == .exploring ? "Kör hit" : "Lägg till stopp",
+                           accept: { Task { await trip.acceptSuggestion() } }, dismiss: { trip.dismissSuggestion() }) {
+                PlacePicture(place: suggestion.place)
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if trip.problem == .noRoute {
+            Label("Stoppet kunde inte läggas till", systemImage: "exclamationmark.triangle.fill")
+                .font(.headline).padding(16).panel(scheme)
+                .task { try? await Task.sleep(for: .seconds(5)); trip.problem = nil }
+        }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 10) {
+            if let guidance = trip.guidance {
+                TripBar(arrival: Date.now.addingTimeInterval(guidance.durationRemaining), timeLeft: guidance.durationRemaining, distanceLeft: guidance.distanceRemaining)
+            } else {
+                Spacer()
+            }
+            RoundButton(symbol: "xmark", label: "Avsluta resan") { trip.endTrip() }
+        }
+    }
+}
+
+struct UpcomingPlacesView: View {
+    @Environment(TripModel.self) private var trip
+    @Environment(\.dismiss) private var dismiss
+    var select: (PlaceCandidate) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    if trip.places.isEmpty {
+                        ContentUnavailableView("Inget just nu", systemImage: "binoculars", description: Text("Nya platser dyker upp längre fram."))
+                    }
+                    ForEach(trip.places) { candidate in
+                        Button { select(candidate) } label: { PlaceRow(candidate: candidate) }.buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle("Platser framåt")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } } }
+        }
+    }
+}
+
+struct PlaceRow: View {
+    var candidate: PlaceCandidate
+    var body: some View {
+        HStack(spacing: 14) {
+            PlacePicture(place: candidate.place).frame(width: 76, height: 76).clipShape(.rect(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(candidate.place.name).font(.headline).lineLimit(2)
+                Text(PlaceKindStyle(candidate.place).title).font(.subheadline).foregroundStyle(.secondary)
+                Text("\(TravelFormat.distance(candidate.distanceAhead)) fram").font(.subheadline.weight(.medium)).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(.rect)
+    }
+}
