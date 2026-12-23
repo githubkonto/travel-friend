@@ -14,7 +14,7 @@ struct TripMap: View {
     var body: some View {
         if let backend = trip.backend as? MapboxBackend {
             MapboxTripMap(backend: backend, places: trip.places, follows: trip.phase != .planning,
-                          hasCard: trip.suggestion != nil, isExploring: trip.phase == .exploring, isMoved: $isMoved, select: select)
+                          hasCard: trip.suggestion != nil, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
         } else {
             #if DEBUG
             DemoMap()
@@ -34,6 +34,7 @@ private struct MapboxTripMap: UIViewRepresentable {
     var follows: Bool
     var hasCard: Bool
     var isExploring: Bool
+    var isOffRoute: Bool
     @Binding var isMoved: Bool
     var select: (PlaceCandidate) -> Void
 
@@ -136,6 +137,11 @@ private struct MapboxTripMap: UIViewRepresentable {
             // On a turned phone the trip bar is to the left and the suggestion to the right.
             view.mapView.ornaments.options.logo.margins = CGPoint(x: 12, y: isWide ? 84 : bottom - 24)
             view.mapView.ornaments.options.attributionButton.margins = CGPoint(x: 12, y: isWide ? (hasCard ? 213 : 4) : bottom - 24)
+        }
+        // Near a turn Mapbox frames the turn. Off the route that would leave the car outside the picture.
+        if let source = view.navigationCamera.viewportDataSource as? MobileViewportDataSource,
+           source.options.followingCameraOptions.pitchNearManeuver.enabled == isOffRoute {
+            source.options.followingCameraOptions.pitchNearManeuver.enabled = !isOffRoute
         }
         if follows, changesMode || resumes {
             view.mapView.camera.cancelAnimations()

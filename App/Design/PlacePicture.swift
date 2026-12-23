@@ -20,6 +20,9 @@ enum PictureLoader {
     }
 
     static func data(for place: Place) async -> Data? {
+        #if DEBUG
+        if await DeadZone.isActive { return nil }
+        #endif
         guard let url = url(for: place), let (data, response) = try? await session.data(for: URLRequest(url: url), delegate: nil),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data

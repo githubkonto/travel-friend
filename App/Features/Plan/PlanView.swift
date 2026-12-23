@@ -5,6 +5,7 @@ import TravelCore
 struct PlanView: View {
     @Environment(TripModel.self) private var trip
     @Environment(\.colorScheme) private var scheme
+    @State private var isSlow = false
     @Binding var mapIsMoved: Bool
     var select: (PlaceCandidate) -> Void
 
@@ -25,7 +26,7 @@ struct PlanView: View {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if trip.routes.count > 1 { routePicker }
                         Text("Längs vägen").font(.title2.bold())
-                        if trip.places.isEmpty, !trip.isLoading {
+                        if trip.places.isEmpty, !trip.isLoading, !trip.routes.isEmpty {
                             Text("Vi hittade inga utvalda platser längs den här vägen.").foregroundStyle(.secondary)
                         }
                         ForEach(trip.places) { candidate in
@@ -37,11 +38,17 @@ struct PlanView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
                 }
-                PrimaryButton("Starta", symbol: "location.north.fill") { trip.startTrip() }
-                    .disabled(trip.isLoading || trip.routes.isEmpty)
-                    .opacity(trip.isLoading || trip.routes.isEmpty ? 0.5 : 1)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                Group {
+                    if trip.problem != nil, trip.routes.isEmpty {
+                        PrimaryButton("Försök igen", symbol: "arrow.clockwise") { Task { await trip.retryPlan() } }
+                    } else {
+                        PrimaryButton("Starta", symbol: "location.north.fill") { trip.startTrip() }
+                            .disabled(trip.isLoading || trip.routes.isEmpty)
+                            .opacity(trip.isLoading || trip.routes.isEmpty ? 0.5 : 1)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
             .frame(maxHeight: 560)
             .background(Theme.surface(scheme).ignoresSafeArea(edges: .bottom))
@@ -49,6 +56,12 @@ struct PlanView: View {
             .shadow(color: .black.opacity(0.2), radius: 14)
         }
         .ignoresSafeArea(edges: .bottom)
+        .task(id: trip.isLoading) {
+            isSlow = false
+            guard trip.isLoading else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { isSlow = true }
+        }
     }
 
     @ViewBuilder private var header: some View {
@@ -56,8 +69,10 @@ struct PlanView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(trip.destination?.name ?? "").font(.title2.bold()).lineLimit(1)
                 if let problem = trip.problem {
-                    Text(problem == .noPosition ? "Vi hittar inte din position. Kontrollera platstjänster." : "Ingen väg hittades. Försök igen.")
+                    Text(problem == .noPosition ? "Vi hittar inte din position. Kontrollera platstjänster." : "Vägen kunde inte räknas ut. Kontrollera uppkopplingen.")
                         .foregroundStyle(.red)
+                } else if trip.isLoading, isSlow {
+                    Text("Det tar längre tid än vanligt. Uppkopplingen kan vara dålig.").foregroundStyle(.secondary)
                 } else if trip.stops.count > 1 {
                     Text("\(trip.stops.count - 1) stopp på vägen").foregroundStyle(.secondary)
                 }

@@ -18,6 +18,8 @@ final class TripModel {
     private(set) var suggestion: PlaceCandidate?
     /// Before the trip: the best places along the route. While driving: what lies ahead, for the map and list.
     private(set) var places: [PlaceCandidate] = []
+    /// The car has left the route and there is no new one yet, usually because there is no connection.
+    private(set) var isOffRoute = false
     var problem: Problem?
     /// Set by "Jag är passagerare", for the rest of the trip.
     var isPassenger = false
@@ -32,9 +34,12 @@ final class TripModel {
     @ObservationIgnored private var path: RoutePath?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var planSearch: Task<Void, Never>?
-    @ObservationIgnored private var isRefreshing = false
+    /// Runs beside the ticker, so a slow connection never delays when a suggestion is shown or taken away.
+    @ObservationIgnored private var confirming: Task<Void, Never>?
     /// Detours confirmed by the router during this trip. nil means it could not answer.
     @ObservationIgnored private var confirmedDetours: [Int64: TimeInterval?] = [:]
+    @ObservationIgnored private var offRouteSince: TimeInterval?
+    @ObservationIgnored private var rerouteEnded: TimeInterval?
     /// Changes when a trip starts or ends, so late answers for an old trip are ignored.
     @ObservationIgnored private var trip = 0
 
@@ -59,6 +64,8 @@ final class TripModel {
         await replan()
     }
 
+    func retryPlan() async { await replan() }
+
     func selectRoute(_ id: Int) async {
         selectedRoute = id
         await backend.selectRoute(id)
@@ -68,12 +75,13 @@ final class TripModel {
     func isAdded(_ place: Place) -> Bool { stops.contains { $0.placeID == place.id } }
 
     func toggleStop(_ candidate: PlaceCandidate) async {
+        let previous = stops
         if let index = stops.firstIndex(where: { $0.placeID == candidate.id }) {
             stops.remove(at: index)
         } else {
             stops = inserting(candidate)
         }
-        await replan(keepPlaces: true)
+        if await !replan(keepPlaces: true) { stops = previous }
     }
 
     func cancelPlan() {
@@ -92,23 +100,27 @@ final class TripModel {
         return stops
     }
 
-    private func replan(keepPlaces: Bool = false) async {
+    /// Returns false when no route was found.
+    @discardableResult
+    private func replan(keepPlaces: Bool = false) async -> Bool {
         trip += 1
         let current = trip
         isLoading = true
+        problem = nil
+        defer { if current == trip { isLoading = false } }
         do {
             let found = try await backend.planRoutes(to: stops)
-            guard current == trip else { return }
+            guard current == trip else { return true }
             guard !found.isEmpty else { throw NavigationFailure.noRoute }
             routes = found
             selectedRoute = 0
-            problem = nil
             if !keepPlaces || path == nil { findPlacesForPlan() }
+            return true
         } catch {
-            guard current == trip else { return }
+            guard current == trip else { return true }
             problem = (error as? NavigationFailure) == .noPosition ? .noPosition : .noRoute
+            return false
         }
-        isLoading = false
     }
 
     private func findPlacesForPlan() {
@@ -168,6 +180,8 @@ final class TripModel {
         let current = trip
         let previous = stops
         stops = inserting(candidate)
+        isLoading = true
+        defer { if current == trip { isLoading = false } }
         do {
             if phase == .exploring {
                 _ = try await backend.planRoutes(to: stops)
@@ -195,7 +209,13 @@ final class TripModel {
         switch event {
         case .vehicle(let vehicle): self.vehicle = vehicle
         case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
-        case .route(let path): self.path = path
+        case .route(let path):
+            self.path = path
+            backOnRoute()
+        case .rerouting(true):
+            offRouteSince = offRouteSince ?? now
+            rerouteEnded = nil
+        case .rerouting(false): rerouteEnded = now
         case .spoken(let text): if settings.voice { speech.sayTurn(text) }
         case .reachedStop: if phase == .driving, stops.count > 1 { stops.removeFirst() }
         case .arrived:
@@ -210,6 +230,9 @@ final class TripModel {
         trip += 1
         ticker?.cancel()
         planSearch?.cancel()
+        confirming?.cancel()
+        confirming = nil
+        backOnRoute()
         speech.silence()
         scheduler.reset()
         stops = []; routes = []; places = []; candidates = []
@@ -217,6 +240,18 @@ final class TripModel {
         isPassenger = false
         isLoading = false
         confirmedDetours = [:]
+    }
+
+    private func backOnRoute() {
+        offRouteSince = nil
+        rerouteEnded = nil
+        if isOffRoute { isOffRoute = false }
+    }
+
+    /// Most new routes come within a second or two and need no message. When the attempts stop, the car has found its way back.
+    private func updateOffRoute() {
+        if let rerouteEnded, now - rerouteEnded > 5 { backOnRoute() }
+        if let offRouteSince, now - offRouteSince > 4, !isOffRoute { isOffRoute = true }
     }
 
     private func beginLiveSuggestions() {
@@ -227,6 +262,7 @@ final class TripModel {
             var second = 0
             while !Task.isCancelled {
                 if second % 5 == 0 { await refreshCandidates() }
+                updateOffRoute()
                 updateSuggestion()
                 second += 1
                 try? await Task.sleep(for: .seconds(1))
@@ -235,9 +271,7 @@ final class TripModel {
     }
 
     private func refreshCandidates() async {
-        guard let store, let vehicle, !isRefreshing else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
+        guard let store, let vehicle else { return }
         let current = trip, categories = settings.categories, minimum = config.minimumListScore
         let added = Set(stops.compactMap(\.placeID))
         let route = phase == .driving ? path : nil, traveled = guidance?.distanceTraveled ?? 0
@@ -258,7 +292,11 @@ final class TripModel {
                 && $0.detour <= config.maximumLiveDetour && $0.place.score >= config.minimumLiveScore
         })
         Task(priority: .utility) { await PictureLoader.prefetch(upcoming.map(\.place)) }
-        await confirmDetours(upcoming)
+        guard confirming == nil, phase == .driving else { return }
+        confirming = Task {
+            await confirmDetours(upcoming)
+            if current == trip { confirming = nil }
+        }
     }
 
     /// Asks the router before a place is suggested, since a road can be much longer than the straight line.
@@ -269,8 +307,8 @@ final class TripModel {
             let detour = await exactDetour(candidate, baseline: baseline)
             guard current == trip else { return }
             confirmedDetours.updateValue(detour, forKey: candidate.id)
+            candidates = candidates.map(withConfirmedDetour)
         }
-        candidates = candidates.map(withConfirmedDetour)
     }
 
     private func withConfirmedDetour(_ candidate: PlaceCandidate) -> PlaceCandidate {
@@ -290,7 +328,9 @@ final class TripModel {
         if phase == .driving, guidance == nil { return }
         // On a trip, wait for the real detour. Without an answer, for example offline, the estimate has to do.
         let ready = phase == .driving ? candidates.filter { confirmedDetours[$0.id] != nil } : candidates
-        let shown = scheduler.update(now: now, timeToTurn: phase == .driving ? guidance?.stepDurationRemaining : nil, candidates: ready)
+        // Off the route the driver has enough to think about, just as right before a turn.
+        let timeToTurn = isOffRoute ? 0 : phase == .driving ? guidance?.stepDurationRemaining : nil
+        let shown = scheduler.update(now: now, timeToTurn: timeToTurn, candidates: ready)
         guard shown?.id != suggestion?.id else { return }
         suggestion = shown
         guard let shown else { return }

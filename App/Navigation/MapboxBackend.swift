@@ -1,6 +1,9 @@
 import Combine
 import CoreLocation
 import MapboxDirections
+#if DEBUG
+import MapboxMaps
+#endif
 import MapboxNavigationCore
 import TravelCore
 
@@ -35,6 +38,9 @@ final class MapboxBackend: NavigationBackend {
             ttsConfig: .localOnly
         ))
         subscribe()
+        #if DEBUG
+        if DeadZone.requested?.lowerBound == 0 { DeadZone.start() }
+        #endif
         if let origin {
             locations.send(origin)
         } else {
@@ -54,6 +60,14 @@ final class MapboxBackend: NavigationBackend {
         }.store(in: &subscriptions)
         navigation.voiceInstructions.receive(on: DispatchQueue.main).sink { [weak self] state in
             MainActor.assumeIsolated { self?.onEvent?(.spoken(RoadText.spoken(state.spokenInstruction.text))) }
+        }.store(in: &subscriptions)
+        navigation.rerouting.receive(on: DispatchQueue.main).sink { [weak self] status in
+            MainActor.assumeIsolated {
+                #if DEBUG
+                print("rerouting", Date.now.formatted(date: .omitted, time: .standard), String("\(status.event)".prefix(120)))
+                #endif
+                self?.onEvent?(.rerouting(status.event is ReroutingStatus.Events.FetchingRoute))
+            }
         }.store(in: &subscriptions)
         navigation.waypointsArrival.receive(on: DispatchQueue.main).sink { [weak self] status in
             MainActor.assumeIsolated {
@@ -86,6 +100,10 @@ final class MapboxBackend: NavigationBackend {
                 }
             }
             if let path = Self.path(progress.route) { onEvent?(.route(path)) }
+            #if DEBUG
+            print("dead zone: new route", Date.now.formatted(date: .omitted, time: .standard))
+            DeadZone.start()
+            #endif
         }
         guard legStart.indices.contains(progress.legIndex) else { return }
         let leg = progress.currentLegProgress
@@ -145,7 +163,28 @@ final class MapboxBackend: NavigationBackend {
             waypoints: [origin] + stops.map { Waypoint(coordinate: $0.coordinate.clLocation, name: $0.name) },
             locale: Locale(identifier: "sv"), distanceUnit: .kilometer)
         options.includesAlternativeRoutes = alternatives && stops.count == 1
-        return try await provider.routingProvider().calculateRoutes(options: options).value
+        return try await Self.answer(from: provider.routingProvider().calculateRoutes(options: options), within: .seconds(30))
+    }
+
+    /// Mapbox has no time limit of its own and keeps waiting even when its task is cancelled. Without a connection it falls
+    /// back to calculating on the phone, so the limit has to leave time for that.
+    private static func answer(from request: Task<NavigationRoutes, any Error>, within limit: Duration) async throws -> NavigationRoutes {
+        try await withCheckedThrowingContinuation { continuation in
+            var waiting: CheckedContinuation<NavigationRoutes, any Error>? = continuation
+            func finish(_ result: Result<NavigationRoutes, any Error>) {
+                waiting?.resume(with: result)
+                waiting = nil
+            }
+            let timer = Task {
+                try await Task.sleep(for: limit)
+                request.cancel()
+                finish(.failure(NavigationFailure.noRoute))
+            }
+            Task {
+                finish(await request.result)
+                timer.cancel()
+            }
+        }
     }
 
     // MARK: Driving
@@ -200,6 +239,38 @@ final class MapboxBackend: NavigationBackend {
                             distance: step.distance, duration: step.expectedTravelTime)
     }
 }
+
+#if DEBUG
+/// `-deadZone 10,60` takes away the connection from 10 to 60 seconds after the trip starts. From 0 it starts with the app.
+@MainActor
+enum DeadZone {
+    private(set) static var isActive = false
+    private static var hasStarted = false
+
+    static var requested: ClosedRange<Double>? {
+        let parts = (UserDefaults.standard.string(forKey: "deadZone") ?? "").split(separator: ",").compactMap { Double($0) }
+        return parts.count == 2 && parts[0] <= parts[1] ? parts[0]...parts[1] : nil
+    }
+
+    static func start() {
+        guard let requested, !hasStarted else { return }
+        hasStarted = true
+        if requested.lowerBound == 0 { set(true) }
+        Task {
+            try? await Task.sleep(for: .seconds(requested.lowerBound))
+            set(true)
+            try? await Task.sleep(for: .seconds(requested.upperBound - requested.lowerBound))
+            set(false)
+        }
+    }
+
+    private static func set(_ active: Bool) {
+        isActive = active
+        OfflineSwitch.shared.isMapboxStackConnected = !active
+        print("dead zone:", active ? "offline" : "online", Date.now.formatted(date: .omitted, time: .standard))
+    }
+}
+#endif
 
 @MainActor
 private final class PhoneLocation: NSObject, @preconcurrency CLLocationManagerDelegate {

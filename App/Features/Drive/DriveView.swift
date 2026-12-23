@@ -54,6 +54,20 @@ struct DriveView: View {
             .padding(16)
             .background(Theme.banner, in: .rect(cornerRadius: Theme.corner, style: .continuous))
             .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+        } else if trip.isOffRoute {
+            HStack(spacing: 14) {
+                Image(systemName: "wifi.slash").font(.system(size: 28, weight: .bold)).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Utanför rutten").font(.system(size: 26, weight: .bold))
+                    Text("Ny väg visas så snart det finns uppkoppling").font(.system(size: 18)).foregroundStyle(.white.opacity(0.8))
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+            .background(Theme.banner, in: .rect(cornerRadius: Theme.corner, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+            .accessibilityElement(children: .combine)
         } else if let guidance = trip.guidance, let next = guidance.upcoming(1).first {
             ManeuverBanner(next: next, timeline: guidance.upcoming(trip.settings.upcomingTurns))
                 .onTapGesture { trip.settings.upcomingTurns = trip.settings.upcomingTurns == 0 ? 3 : 0 }
@@ -114,6 +128,8 @@ struct DriveView: View {
                 PlacePicture(place: suggestion.place)
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if trip.isLoading {
+            HStack(spacing: 12) { ProgressView(); Text("Räknar ut vägen") }.font(.headline).padding(16).panel(scheme)
         } else if trip.problem == .noRoute {
             Label("Stoppet kunde inte läggas till", systemImage: "exclamationmark.triangle.fill")
                 .font(.headline).padding(16).panel(scheme)

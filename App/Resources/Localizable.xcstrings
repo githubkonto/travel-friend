@@ -99,6 +99,9 @@
     "Centrera" : {
 
     },
+    "Det tar längre tid än vanligt. Uppkopplingen kan vara dålig." : {
+
+    },
     "Djurpark" : {
 
     },
@@ -127,6 +130,9 @@
 
     },
     "Förslag under resan" : {
+
+    },
+    "Försök igen" : {
 
     },
     "Fortsätt" : {
@@ -172,9 +178,6 @@
 
     },
     "Industriminne" : {
-
-    },
-    "Ingen väg hittades. Försök igen." : {
 
     },
     "Inget just nu" : {
@@ -285,6 +288,9 @@
     "Nöjespark" : {
 
     },
+    "Ny väg visas så snart det finns uppkoppling" : {
+
+    },
     "Nya platser dyker upp längre fram." : {
 
     },
@@ -301,6 +307,9 @@
 
     },
     "Platserna kunde inte läsas in" : {
+
+    },
+    "Räknar ut vägen" : {
 
     },
     "Resmål" : {
@@ -363,7 +372,13 @@
     "Upptäck utan mål" : {
 
     },
+    "Utanför rutten" : {
+
+    },
     "Utsikt" : {
+
+    },
+    "Vägen kunde inte räknas ut. Kontrollera uppkopplingen." : {
 
     },
     "Vägledning" : {

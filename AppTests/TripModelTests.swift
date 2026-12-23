@@ -13,6 +13,9 @@ private final class FakeBackend: NavigationBackend {
     var fails = false
     var detour = 420.0
     var delay: Duration?
+    /// Like a phone with one bar: after this many answers, requests neither succeed nor fail.
+    var answersLeft = Int.max
+    private(set) var hanging = 0
     // Along Omberg, past Alvastra, to Vadstena and Motala.
     let path = RoutePath(coordinates: [(58.235, 14.655), (58.290, 14.672), (58.345, 14.715), (58.446, 14.888), (58.538, 15.036)]
         .map { Coordinate(latitude: $0.0, longitude: $0.1) }, duration: 2_000)!
@@ -32,9 +35,14 @@ private final class FakeBackend: NavigationBackend {
         if fails { throw NavigationFailure.noRoute }
         updatedStops.append(stops)
     }
-    func travelTime(to stops: [Stop]) async throws -> TimeInterval { 2_000 + Double(stops.count - 1) * detour }
+    func travelTime(to stops: [Stop]) async throws -> TimeInterval {
+        if answersLeft == 0 { hanging += 1; try await Task.sleep(for: .seconds(60)) }
+        answersLeft -= 1
+        return 2_000 + Double(stops.count - 1) * detour
+    }
 
-    func drive(traveled: Double = 0, timeToTurn: TimeInterval = 600) {
+    /// By default 2 km into the trip, with the ruins of Alvastra a few minutes ahead.
+    func drive(traveled: Double = 2_000, timeToTurn: TimeInterval = 600) {
         onEvent?(.vehicle(Vehicle(coordinate: path.coordinate(at: traveled), course: 10, speed: 22)))
         onEvent?(.guidance(Guidance(steps: [], stepIndex: 0, stepDistanceRemaining: 9_000, stepDurationRemaining: timeToTurn,
                                     distanceRemaining: path.length - traveled, durationRemaining: 2_000, distanceTraveled: traveled)))
@@ -128,6 +136,63 @@ private final class FakeBackend: NavigationBackend {
         #expect(trip.suggestion == nil)
         backend.drive(timeToTurn: 600)
         try await wait { trip.suggestion != nil }
+    }
+
+    @Test func hangingRequestsDoNotHoldUpSuggestions() async throws {
+        await trip.plan(to: motala)
+        backend.answersLeft = 1
+        trip.startTrip()
+        backend.drive()
+        try await wait { trip.suggestion != nil }
+        #expect(backend.hanging == 1)
+        #expect(trip.suggestion?.detourIsExact == true)
+        backend.drive(traveled: 2_100, timeToTurn: 10)
+        try await wait { trip.suggestion == nil }
+        trip.endTrip()
+    }
+
+    @Test func leavingTheRouteWithoutAConnectionIsShown() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await wait { trip.suggestion != nil }
+        backend.onEvent?(.rerouting(true))
+        try await Task.sleep(for: .seconds(2))
+        #expect(!trip.isOffRoute, "a quick new route needs no message")
+        backend.onEvent?(.rerouting(false))
+        backend.onEvent?(.rerouting(true))
+        try await wait { trip.isOffRoute && trip.suggestion == nil }
+        backend.onEvent?(.route(backend.path))
+        #expect(!trip.isOffRoute)
+    }
+
+    @Test func findingBackToTheRouteEndsTheMessage() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.onEvent?(.rerouting(true))
+        try await Task.sleep(for: .seconds(5.5))
+        #expect(trip.isOffRoute)
+        backend.onEvent?(.rerouting(false))
+        try await Task.sleep(for: .seconds(6.5))
+        #expect(!trip.isOffRoute)
+    }
+
+    @Test func failedPlanCanBeRetried() async {
+        backend.fails = true
+        await trip.plan(to: motala)
+        #expect(trip.problem != nil && trip.routes.isEmpty)
+        backend.fails = false
+        await trip.retryPlan()
+        #expect(trip.problem == nil && trip.routes.count == 1)
+    }
+
+    @Test func stopThatFailsWhilePlanningIsRemoved() async throws {
+        await trip.plan(to: motala)
+        try await wait { !trip.places.isEmpty }
+        backend.fails = true
+        await trip.toggleStop(try #require(trip.places.first))
+        #expect(trip.stops == [motala])
+        #expect(trip.routes.count == 1 && trip.problem != nil)
     }
 
     @Test func failedStopIsRolledBack() async throws {

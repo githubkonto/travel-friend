@@ -68,6 +68,9 @@ KINDS = [
 FAST_FOOD = re.compile(r"pizz|kebab|sushi|burger|hamburg|thai|kina|wok|grill|falafel|asian|indisk|sportbar|pub\b|lunch", re.I)
 CHARMING = re.compile(r"gård|konditori|värdshus|gästgiv|herrgård|sommarcaf|våffel|kaffestug|trädgård|slott|kvarn|rosteri|bageri|hembygd|café i |skärgård|rökeri|mejeri|handelsträdg", re.I)
 GENERIC = re.compile(r"^(lekplats(en)?|badplats(en)?|utsikt(splats|spunkt)?(en)?|café(et)?|cafe|restaurang(en)?|kiosk(en)?|ruin|minigolf|bad(et)?|strand(en)?|kyrka(n)?|kapell(et)?|museum|museet)$", re.I)
+# "Hamngatan 35" says nothing about a sight. Cafés and restaurants are often named like that on purpose.
+ADDRESS = re.compile(r"^[^\d,]*(gata|gatan|gränd|gränden|väg|vägen|allé|allén|stig|stigen|torg|torget|plan|esplanaden|backen|brinken|kajen)"
+                     r" \d+\s?[a-z]?([-–]\d+\s?[a-z]?)?$", re.I)
 CLOSES = {"museum", "zoo", "theme_park", "aquarium", "water_park", "gallery"}
 
 
@@ -134,6 +137,8 @@ def read_candidates():
             if kind == "attraction" and "attraction" in t:  # rides and animal enclosures
                 continue
             if kind == "church" and "wikidata" not in t:
+                continue
+            if category != "food" and "wikidata" not in t and ADDRESS.match(name):
                 continue
             if category == "food":
                 if any(k.startswith("brand") for k in t) or FAST_FOOD.search(name + " " + t.get("cuisine", "")):
