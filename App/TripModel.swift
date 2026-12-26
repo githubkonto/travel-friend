@@ -62,6 +62,7 @@ final class TripModel {
 
     func plan(to destination: Stop) async {
         stops = [destination]
+        settings.recents.add(destination)
         phase = .planning
         road.start()
         await replan()
@@ -192,6 +193,7 @@ final class TripModel {
                 guard current == trip else { return }
                 try backend.startGuidance()
                 phase = .driving
+                if let destination { settings.recents.add(destination) }
             } else {
                 try await backend.updateStops(stops)
             }

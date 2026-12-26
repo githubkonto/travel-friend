@@ -72,10 +72,19 @@
     "Adress eller plats" : {
 
     },
+    "Adress, plats eller kontakt" : {
+
+    },
+    "Åk till en adress du har sparat" : {
+
+    },
     "Akvarium" : {
 
     },
     "Alltid" : {
+
+    },
+    "Ändra i Inställningar" : {
 
     },
     "Av" : {
@@ -206,6 +215,9 @@
     "Gårdsbutik" : {
 
     },
+    "Ge tillgång till kontakter" : {
+
+    },
     "Glass" : {
 
     },
@@ -251,6 +263,9 @@
     "Inga allvarliga händelser rapporterade" : {
 
     },
+    "Ingen adress sparad" : {
+
+    },
     "Inget just nu" : {
 
     },
@@ -294,6 +309,12 @@
 
     },
     "Konstgalleri" : {
+
+    },
+    "Kontakter" : {
+
+    },
+    "Kontaktlistan skickas aldrig från telefonen. När du väljer en kontakt skickas adressen, men inte namnet, till Mapbox för att hitta vägen. Det du skriver i sökrutan skickas också dit." : {
 
     },
     "Kontrollera uppkopplingen och försök igen." : {
@@ -395,6 +416,9 @@
     "Öppettider enligt OpenStreetMap" : {
 
     },
+    "På" : {
+
+    },
     "Plats: © OpenStreetMaps bidragsgivare" : {
 
     },
@@ -408,6 +432,12 @@
 
     },
     "Räknar ut vägen" : {
+
+    },
+    "Rensa" : {
+
+    },
+    "Rensa alla senaste resmål?" : {
 
     },
     "Resmål" : {
@@ -431,6 +461,9 @@
     "Rutten räknas inte om automatiskt på grund av avstängningen." : {
 
     },
+    "Senaste" : {
+
+    },
     "Sevärdhet" : {
 
     },
@@ -446,7 +479,16 @@
     "Snart: %@." : {
 
     },
+    "Sök bland dina kontakter" : {
+
+    },
+    "Sök bland kontakter" : {
+
+    },
     "Sökningen misslyckades" : {
+
+    },
+    "Sökningen misslyckades. Kontrollera uppkopplingen och försök igen." : {
 
     },
     "Stäng" : {
@@ -465,6 +507,9 @@
 
     },
     "Sväng vänster" : {
+
+    },
+    "Ta bort" : {
 
     },
     "Ta bort stopp" : {
@@ -489,6 +534,9 @@
 
     },
     "Utsikt" : {
+
+    },
+    "Utvalda" : {
 
     },
     "Vägarbete" : {
@@ -525,6 +573,9 @@
 
     },
     "Vi hittade inga utvalda platser längs den här vägen." : {
+
+    },
+    "Vi hittade inte exakt den adressen för %@. Välj rätt träff eller ändra sökningen." : {
 
     },
     "Vi hittar inte din position. Kontrollera platstjänster." : {

@@ -36,6 +36,7 @@ targets:
         UILaunchScreen: {}
         UIBackgroundModes: [location, audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSContactsUsageDescription: Dina kontakter används för att hitta adresser du vill åka till. Kontaktlistan skickas aldrig från telefonen.
         NSLocationWhenInUseUsageDescription: Din position används för att visa vägen och hitta sevärda platser längs resan.
         NSLocationAlwaysAndWhenInUseUsageDescription: Din position används för att fortsätta vägledningen när skärmen är släckt.
   TravelFriendTests:

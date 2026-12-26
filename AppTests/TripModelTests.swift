@@ -352,3 +352,72 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         try await wait { road.overview.incidents.isEmpty }
     }
 }
+
+@MainActor @Suite(.serialized) struct RecentDestinationTests {
+    private let store: UserDefaults
+    private let vadstena = Stop(name: "Vadstena", detail: "Östergötland", coordinate: Coordinate(latitude: 58.446, longitude: 14.888))
+    private let motala = Stop(name: "Motala", coordinate: Coordinate(latitude: 58.538, longitude: 15.036))
+
+    init() {
+        store = UserDefaults(suiteName: "recent-tests")!
+        store.removePersistentDomain(forName: "recent-tests")
+        store.set(false, forKey: "voice")
+    }
+
+    @Test func newestFirstOnceEachAndSaved() {
+        let recents = RecentDestinations(store: store)
+        recents.add(vadstena)
+        recents.add(motala)
+        recents.add(Stop(name: "Vadstena", coordinate: Coordinate(latitude: 58.4461, longitude: 14.888)))
+        #expect(recents.stops.map(\.name) == ["Vadstena", "Motala"])
+        // The same name in another place is another destination.
+        recents.add(Stop(name: "Motala", coordinate: Coordinate(latitude: 59, longitude: 15)))
+        #expect(recents.stops.count == 3)
+        #expect(RecentDestinations(store: store).stops == recents.stops)
+        recents.remove(recents.stops[0])
+        #expect(RecentDestinations(store: store).stops.map(\.name) == ["Vadstena", "Motala"])
+        for index in 0..<30 { recents.add(Stop(name: "Mål \(index)", coordinate: motala.coordinate)) }
+        #expect(recents.stops.count == RecentDestinations.limit)
+        recents.clear()
+        #expect(RecentDestinations(store: store).stops.isEmpty)
+    }
+
+    @Test func matchesNameAndAddress() {
+        let recents = RecentDestinations(store: store)
+        recents.add(vadstena)
+        recents.add(motala)
+        #expect(recents.matching("vad öster").map(\.name) == ["Vadstena"])
+        #expect(recents.matching("vad motala").isEmpty)
+    }
+
+    @Test func plannedTripsAndPlacesDrivenToAreRemembered() async throws {
+        let backend = FakeBackend(), settings = AppSettings(store: store)
+        let trip = TripModel(backend: backend, settings: settings, database: Bundle.main.url(forResource: "places", withExtension: "sqlite"))
+        await trip.plan(to: motala)
+        let place = try #require(await firstPlace(of: trip))
+        await trip.toggleStop(place)
+        #expect(settings.recents.stops.map(\.name) == ["Motala"])
+        trip.cancelPlan()
+        trip.startExploring()
+        await trip.add(place)
+        #expect(settings.recents.stops.map(\.name) == [place.place.name, "Motala"])
+    }
+
+    @Test func contactNamesAreNotSentToNavigation() {
+        let contact = Stop(name: "Anna Exempel", detail: "Storgatan 1, Motala", coordinate: motala.coordinate, isContact: true)
+        #expect(contact.publicName == "Storgatan 1, Motala")
+        #expect(motala.publicName == "Motala")
+    }
+
+    @Test func contactsWithoutAnAddressAreShownOnlyWhenNoneHasOne() {
+        let anna = ContactHit(id: "1", name: "Anna Exempel", address: PostalAddress(street: "Storgatan 1", postcode: "", city: "Motala"))
+        let noAddress = ContactHit(id: "2", name: "Anna Utan")
+        #expect(ContactBook.choose([noAddress, anna]) == [anna])
+        #expect(ContactBook.choose([noAddress]) == [noAddress])
+    }
+
+    private func firstPlace(of trip: TripModel) async -> PlaceCandidate? {
+        for _ in 0..<100 where trip.places.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+        return trip.places.first
+    }
+}

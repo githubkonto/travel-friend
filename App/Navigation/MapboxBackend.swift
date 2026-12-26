@@ -160,7 +160,7 @@ final class MapboxBackend: NavigationBackend {
             origin.headingAccuracy = 60
         }
         let options = NavigationRouteOptions(
-            waypoints: [origin] + stops.map { Waypoint(coordinate: $0.coordinate.clLocation, name: $0.name) },
+            waypoints: [origin] + stops.map { Waypoint(coordinate: $0.coordinate.clLocation, name: $0.publicName) },
             locale: Locale(identifier: "sv"), distanceUnit: .kilometer)
         options.includesAlternativeRoutes = alternatives && stops.count == 1
         return try await Self.answer(from: provider.routingProvider().calculateRoutes(options: options), within: .seconds(30))

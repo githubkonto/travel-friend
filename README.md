@@ -47,6 +47,13 @@ Incidents are shown but not avoided: the route is not changed because of them.
 
 The key is part of the app and can be extracted from it. Put a small server in between before publishing in the App Store.
 
+## Contacts and recent destinations
+
+The app asks for contacts the first time someone taps "Sök bland dina kontakter" in the search. Contacts are searched on the
+phone and not copied; only one chosen as a destination is kept, in the recent destinations. The address of a chosen contact is sent to Mapbox, but not the name (`Stop.publicName`); what is typed
+in the search box is sent as in any search. Mapbox may answer with a similar address far away, so `PostalAddress.isSame` checks
+it and lets the user choose when it differs. The latest 20 destinations are kept on the phone.
+
 ## Data credits
 
 Places © OpenStreetMap contributors (ODbL). Facts from Wikidata (CC0). Texts from Swedish Wikipedia (CC BY-SA).

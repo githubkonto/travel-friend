@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>MBXAccessToken</key>
 	<string>$(MAPBOX_PUBLIC_TOKEN)</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Dina kontakter används för att hitta adresser du vill åka till. Kontaktlistan skickas aldrig från telefonen.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Din position används för att fortsätta vägledningen när skärmen är släckt.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

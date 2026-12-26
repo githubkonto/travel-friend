@@ -21,10 +21,13 @@ final class AppSettings {
     /// When to show pictures from road cameras: at every camera, or only where the road may be difficult.
     enum CameraPictures: String { case always, whenNeeded }
 
+    let recents: RecentDestinations
+
     @ObservationIgnored private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
         self.store = store
+        recents = RecentDestinations(store: store)
         upcomingTurns = min(max(store.integer(forKey: "upcomingTurns"), 0), Self.maximumUpcomingTurns)
         categories = (store.stringArray(forKey: "categories")).map { Set($0.compactMap(PlaceCategory.init)) } ?? Set(PlaceCategory.allCases)
         liveSuggestions = store.isOn("liveSuggestions")

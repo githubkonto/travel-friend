@@ -26,11 +26,18 @@ struct Guidance: Equatable, Sendable {
     }
 }
 
-struct Stop: Identifiable, Hashable, Sendable {
+struct Stop: Identifiable, Hashable, Codable, Sendable {
     var id = UUID()
     var name: String
+    /// The address, when it is known.
+    var detail = ""
     var coordinate: Coordinate
     var placeID: Int64?
+    /// The name is that of a contact, and must not leave the phone.
+    var isContact = false
+
+    /// The name that may be sent to a navigation service.
+    var publicName: String { isContact ? detail : name }
 }
 
 struct RouteOption: Identifiable, Sendable {

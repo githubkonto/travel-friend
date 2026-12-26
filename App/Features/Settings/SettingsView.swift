@@ -3,7 +3,9 @@ import TravelCore
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @Bindable var settings: AppSettings
+    @State private var contacts = ContactBook()
 
     var body: some View {
         NavigationStack {
@@ -39,6 +41,22 @@ struct SettingsView: View {
                             Text(category.title)
                         }
                     }
+                }
+                Section {
+                    LabeledContent("Sök bland kontakter") {
+                        switch contacts.access {
+                        case .authorized: Text("På")
+                        case .limited: Text("Utvalda")
+                        default: Text("Av")
+                        }
+                    }
+                    if contacts.access == .notDetermined {
+                        Button("Ge tillgång till kontakter") { Task { await contacts.ask() } }
+                    } else {
+                        Button("Ändra i Inställningar") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }
+                    }
+                } header: { Text("Kontakter") } footer: {
+                    Text("Kontaktlistan skickas aldrig från telefonen. När du väljer en kontakt skickas adressen, men inte namnet, till Mapbox för att hitta vägen. Det du skriver i sökrutan skickas också dit.")
                 }
                 Section("Källor") {
                     Text("Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox.")
