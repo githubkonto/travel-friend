@@ -41,6 +41,32 @@ import Testing
         #expect(s.update(now: 201, timeToTurn: nil, candidates: [candidate(1), candidate(2)])?.id == 2)
     }
 
+    @Test func placesPassedWithTheAppHiddenWaitUntilItIsSeen() {
+        var s = SuggestionScheduler()
+        for second in 0..<150 {
+            #expect(s.update(now: Double(second), timeToTurn: nil, candidates: [candidate(1, time: 290 - Double(second))], isNoticed: false) == nil)
+        }
+        // Closer than new suggestions may be, but there is still time to decide.
+        #expect(s.update(now: 150, timeToTurn: 10, candidates: [candidate(1, time: 140)]) == nil, "a turn comes first")
+        #expect(s.update(now: 160, timeToTurn: nil, candidates: [candidate(2, time: 130), candidate(1, time: 130)])?.id == 1)
+        #expect(s.update(now: 181, timeToTurn: nil, candidates: [candidate(1, time: 109)]) == nil)
+        #expect(s.update(now: 400, timeToTurn: nil, candidates: [candidate(1, time: 200)]) == nil, "seen once is enough")
+    }
+
+    @Test func aHiddenPlaceThatIsTooCloseIsLeftOut() {
+        var s = SuggestionScheduler()
+        s.update(now: 0, timeToTurn: nil, candidates: [candidate(1, time: 200)], isNoticed: false)
+        #expect(s.update(now: 120, timeToTurn: nil, candidates: [candidate(1, time: 80)]) == nil)
+    }
+
+    @Test func aCardOnScreenWhenTheAppIsHiddenComesBack() {
+        var s = SuggestionScheduler()
+        #expect(s.update(now: 0, timeToTurn: nil, candidates: [candidate(1, time: 290)])?.id == 1)
+        #expect(s.update(now: 2, timeToTurn: nil, candidates: [candidate(1, time: 288)], isNoticed: false) == nil)
+        #expect(s.update(now: 60, timeToTurn: nil, candidates: [candidate(1, time: 230)])?.id == 1)
+        #expect(s.update(now: 79, timeToTurn: nil, candidates: [candidate(1, time: 211)])?.id == 1)
+    }
+
     @Test func answeringClosesTheCardAndResetStartsOver() {
         var s = SuggestionScheduler()
         s.update(now: 0, timeToTurn: nil, candidates: [candidate(1)])

@@ -9,6 +9,8 @@ public struct SuggestionScheduler: Sendable {
 
     public private(set) var active: Active?
     public private(set) var shownIDs: Set<Int64> = []
+    /// Came up while nobody could see them.
+    private var waiting: Set<Int64> = []
     private var lastEnded: TimeInterval?
     private let ranker: SuggestionRanker
     private var config: SuggestionConfig { ranker.config }
@@ -17,9 +19,17 @@ public struct SuggestionScheduler: Sendable {
 
     /// Call about once a second with a steadily increasing time.
     /// - Parameter timeToTurn: Seconds to the next turn, or nil when there is none.
+    /// - Parameter isNoticed: False while the app is not on screen. Suggestions then wait until it is.
     /// - Returns: The suggestion that should be visible now.
     @discardableResult
-    public mutating func update(now: TimeInterval, timeToTurn: TimeInterval?, candidates: [PlaceCandidate]) -> PlaceCandidate? {
+    public mutating func update(now: TimeInterval, timeToTurn: TimeInterval?, candidates: [PlaceCandidate],
+                                isNoticed: Bool = true) -> PlaceCandidate? {
+        guard isNoticed else {
+            if let active { shownIDs.remove(active.candidate.id); waiting.insert(active.candidate.id) }
+            active = nil
+            waiting.formUnion(candidates.filter(isSuitable).map(\.id))
+            return nil
+        }
         if let current = active {
             let expired = now - current.shownAt >= config.displayDuration
             let turnIsClose = timeToTurn.map { $0 < config.turnMargin } ?? false
@@ -31,16 +41,19 @@ public struct SuggestionScheduler: Sendable {
         if let timeToTurn, timeToTurn < config.turnMargin + config.displayDuration { return nil }
 
         let next = candidates
-            .filter {
-                $0.timeAhead >= config.latestNotice && $0.timeAhead <= config.earliestNotice
-                    && $0.detour <= config.maximumLiveDetour && $0.place.score >= config.minimumLiveScore
-                    && !shownIDs.contains($0.id)
-            }
+            .filter(isSuitable)
             .max { (ranker.value(of: $0), $1.id) < (ranker.value(of: $1), $0.id) }
         guard let next else { return nil }
         shownIDs.insert(next.id)
         active = Active(candidate: next, shownAt: now)
         return next
+    }
+
+    private func isSuitable(_ candidate: PlaceCandidate) -> Bool {
+        candidate.timeAhead >= (waiting.contains(candidate.id) ? config.latestWaitingNotice : config.latestNotice)
+            && candidate.timeAhead <= config.earliestNotice
+            && candidate.detour <= config.maximumLiveDetour && candidate.place.score >= config.minimumLiveScore
+            && !shownIDs.contains(candidate.id)
     }
 
     /// The driver answered, by adding the stop or tapping "Inte nu".
@@ -54,6 +67,7 @@ public struct SuggestionScheduler: Sendable {
         active = nil
         lastEnded = nil
         shownIDs = []
+        waiting = []
     }
 
     private mutating func end(now: TimeInterval) {

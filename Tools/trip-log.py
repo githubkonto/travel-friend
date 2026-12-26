@@ -113,8 +113,9 @@ def summarise(path, places):
     if nav:
         arrived = next((p["t"] for p in phases if p["to"] == "arrived"), None)
         out(f"Expected {clock(nav[0]['leftS'])} for {nav[0]['leftKm']} km, " + (f"arrived after {clock(arrived - nav[0]['t'])}" if arrived else f"{nav[-1]['leftKm']} km left at the end"))
-    for l in of(lines, "offRoute", "route"):
-        if l["e"] == "offRoute": out(f"{clock(l['t'])} left the route")
+    for l in of(lines, "offRoute", "route", "oldRoute"):
+        if l["e"] == "oldRoute": out(f"{clock(l['t'])} Mapbox put back the old route, ignored")
+        elif l["e"] == "offRoute": out(f"{clock(l['t'])} left the route")
         elif "offRouteFor" in l: out(f"{clock(l['t'])} new route after {l['offRouteFor']} s, {l['km']} km")
     said = of(lines, "said")
     kinds = {k: sum(s["kind"] == k for s in said) for k in ("turn", "warning", "suggestion")}
@@ -123,7 +124,7 @@ def summarise(path, places):
     out(f"Map moved by hand {sum(m['moved'] for m in of(lines, 'mapMoved'))} times")
 
     out("\n-- Suggestions and warnings")
-    for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "notice", "noticeClosed", "reachedStop"):
+    for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "notice", "noticeClosed", "reachedStop", "parked"):
         at, e = clock(l["t"]), l["e"]
         turn = f", next turn in {l['turnS']:.0f} s" if "turnS" in l else ""
         if e == "suggested": out(f"{at} suggested {l['name'] if places else l['id']}: {l['m'] / 1000:.1f} km and {l['s'] / 60:.1f} min ahead, detour {l['detourS'] / 60:.0f} min{'' if l['exact'] else ' (estimate)'}{turn}")

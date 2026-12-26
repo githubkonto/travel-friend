@@ -71,6 +71,10 @@ GENERIC = re.compile(r"^(lekplats(en)?|badplats(en)?|utsikt(splats|spunkt)?(en)?
 # "Hamngatan 35" says nothing about a sight. Cafés and restaurants are often named like that on purpose.
 ADDRESS = re.compile(r"^[^\d,]*(gata|gatan|gränd|gränden|väg|vägen|allé|allén|stig|stigen|torg|torget|plan|esplanaden|backen|brinken|kajen)"
                      r" \d+\s?[a-z]?([-–]\d+\s?[a-z]?)?$", re.I)
+# Shops for restaurants and stores, not for visitors.
+WHOLESALE = re.compile(r"grossist|partihandel|engros", re.I)
+# Wrong in OpenStreetMap, found while driving. n4486252411: Lindgrens Frukt & Grönt, a wholesaler marked as a farm shop.
+EXCLUDED = {"n4486252411"}
 CLOSES = {"museum", "zoo", "theme_park", "aquarium", "water_park", "gallery"}
 
 
@@ -139,6 +143,8 @@ def read_candidates():
             if kind == "church" and "wikidata" not in t:
                 continue
             if category != "food" and "wikidata" not in t and ADDRESS.match(name):
+                continue
+            if osm_id(feature["id"])[0] in EXCLUDED or WHOLESALE.search(name) or t.get("shop") == "wholesale" or "wholesale" in t:
                 continue
             if category == "food":
                 if any(k.startswith("brand") for k in t) or FAST_FOOD.search(name + " " + t.get("cuisine", "")):

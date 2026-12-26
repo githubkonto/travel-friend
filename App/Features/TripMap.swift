@@ -85,7 +85,7 @@ private struct MapboxTripMap: UIViewRepresentable {
         let navigation = backend.provider.navigation()
         let view = NavigationMapView(
             location: backend.locations.compactMap { $0 }.eraseToAnyPublisher(),
-            routeProgress: navigation.routeProgress.map(\.?.routeProgress).eraseToAnyPublisher(),
+            routeProgress: backend.progress.eraseToAnyPublisher(),
             routeRefreshing: navigation.routeRefreshing,
             heading: navigation.heading,
             predictiveCacheManager: backend.provider.predictiveCacheManager)

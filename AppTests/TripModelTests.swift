@@ -217,6 +217,40 @@ private final class FakeBackend: NavigationBackend {
         #expect(trip.stops.count == 1)
     }
 
+    @Test func suggestionsWaitWhileTheAppIsHidden() async throws {
+        await trip.plan(to: motala)
+        trip.isOnScreen = { false }
+        trip.startTrip()
+        backend.drive()
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(trip.suggestion == nil)
+        trip.isOnScreen = { true }
+        try await wait { trip.suggestion != nil }
+    }
+
+    @Test func parkingNearTheDestinationEndsTheTripUnlessTheCarDrivesOn() async throws {
+        func move(_ speed: Double) {
+            let near = Coordinate(latitude: motala.coordinate.latitude - 0.0006, longitude: motala.coordinate.longitude)
+            backend.onEvent?(.vehicle(Vehicle(coordinate: near, course: 10, speed: speed)))
+        }
+        await trip.plan(to: motala)
+        trip.startTrip()
+        move(10); move(0)
+        #expect(trip.phase == .driving)
+        try await Task.sleep(for: .seconds(8.2))
+        move(0)
+        #expect(trip.phase == .arrived)
+        move(10)
+        #expect(trip.phase == .driving, "it was only a stop on the way")
+        move(0)
+        try await Task.sleep(for: .seconds(8.2))
+        move(0)
+        #expect(trip.phase == .arrived)
+        backend.onEvent?(.arrived)
+        move(10)
+        #expect(trip.phase == .arrived, "the engine has confirmed it")
+    }
+
     @Test func arrivalAndNewTrip() async throws {
         await trip.plan(to: motala)
         trip.startTrip()

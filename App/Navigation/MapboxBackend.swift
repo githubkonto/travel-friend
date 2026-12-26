@@ -20,7 +20,13 @@ final class MapboxBackend: NavigationBackend {
     private let isSimulated: Bool
     private var allRoutes: NavigationRoutes?
     private var subscriptions: Set<AnyCancellable> = []
-    private var routeID: RouteId?
+    /// Progress on the route being followed, for the map.
+    let progress = CurrentValueSubject<RouteProgress?, Never>(nil)
+    private var keeper = RouteKeeper<RouteId>()
+    /// Progress on a route that has not been announced yet.
+    private var early: RouteProgress?
+    /// For the trip log: the engine has put back the old route.
+    private var sawOldRoute = false
     private var steps: [GuidanceStep] = []
     private var legStart: [Int] = []
 
@@ -56,7 +62,10 @@ final class MapboxBackend: NavigationBackend {
             MainActor.assumeIsolated { self?.report(state) }
         }.store(in: &subscriptions)
         navigation.routeProgress.receive(on: DispatchQueue.main).sink { [weak self] state in
-            MainActor.assumeIsolated { if let progress = state?.routeProgress { self?.report(progress) } }
+            MainActor.assumeIsolated { self?.report(state?.routeProgress) }
+        }.store(in: &subscriptions)
+        provider.tripSession().navigationRoutes.receive(on: DispatchQueue.main).sink { [weak self] routes in
+            MainActor.assumeIsolated { if let route = routes?.mainRoute { self?.follow(route) } }
         }.store(in: &subscriptions)
         navigation.voiceInstructions.receive(on: DispatchQueue.main).sink { [weak self] state in
             MainActor.assumeIsolated { self?.onEvent?(.spoken(RoadText.spoken(state.spokenInstruction.text))) }
@@ -89,25 +98,38 @@ final class MapboxBackend: NavigationBackend {
             accuracy: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil)))
     }
 
-    private func report(_ progress: RouteProgress) {
-        if routeID != progress.routeId {
-            routeID = progress.routeId
-            steps = []
-            legStart = []
-            for leg in progress.route.legs {
-                legStart.append(steps.count)
-                steps += leg.steps.indices.map { index in
-                    Self.guidanceStep(leg.steps[index], next: leg.steps.dropFirst(index + 1).first, destination: leg.destination?.name)
-                }
+    private func follow(_ new: NavigationRoute) {
+        guard keeper.follow(new.routeId) else { return }
+        steps = []
+        legStart = []
+        for leg in new.route.legs {
+            legStart.append(steps.count)
+            steps += leg.steps.indices.map { index in
+                Self.guidanceStep(leg.steps[index], next: leg.steps.dropFirst(index + 1).first, destination: leg.destination?.name)
             }
-            if let path = Self.path(progress.route) { onEvent?(.route(path)) }
-            #if DEBUG
-            print("dead zone: new route", Date.now.formatted(date: .omitted, time: .standard))
-            DeadZone.start()
-            #endif
         }
-        guard legStart.indices.contains(progress.legIndex) else { return }
+        if let path = Self.path(new.route) { onEvent?(.route(path)) }
+        #if DEBUG
+        print("dead zone: new route", Date.now.formatted(date: .omitted, time: .standard))
+        DeadZone.start()
+        #endif
+        if let early, early.routeId == new.routeId { report(early) }
+        early = nil
+    }
+
+    private func report(_ progress: RouteProgress?) {
+        guard let progress else { return self.progress.send(nil) }
+        switch keeper.progress(on: progress.routeId, now: ProcessInfo.processInfo.systemUptime) {
+        case .current:
+            sawOldRoute = false
+            self.progress.send(progress)
+        case .onlyDistances:
+            if !sawOldRoute { TripLog.write("oldRoute") }
+            sawOldRoute = true
+        case .other: early = progress; return
+        }
         let leg = progress.currentLegProgress
+        guard legStart.indices.contains(progress.legIndex), steps.indices.contains(legStart[progress.legIndex] + leg.stepIndex) else { return }
         onEvent?(.guidance(Guidance(
             steps: steps, stepIndex: legStart[progress.legIndex] + leg.stepIndex,
             stepDistanceRemaining: leg.currentStepProgress.distanceRemaining,
@@ -208,7 +230,8 @@ final class MapboxBackend: NavigationBackend {
     }
 
     func stop() {
-        routeID = nil
+        keeper.reset()
+        early = nil
         clearPlan()
         provider.tripSession().setToIdle()
         if !isSimulated { phone.start() }

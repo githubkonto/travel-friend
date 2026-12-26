@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import TravelCore
+import UIKit
 
 /// Holds the trip from choosing a destination to arriving, and decides what the screens show.
 @MainActor @Observable
@@ -29,9 +30,13 @@ final class TripModel {
     let settings: AppSettings
     let backend: any NavigationBackend
     let road: RoadModel
+    /// Replaced in tests.
+    @ObservationIgnored var isOnScreen = { UIApplication.shared.applicationState != .background }
     @ObservationIgnored private let speech = SpeechService()
     @ObservationIgnored private let store: PlaceStore?
     @ObservationIgnored private var scheduler = SuggestionScheduler()
+    @ObservationIgnored private var arrival = ArrivalDetector()
+    @ObservationIgnored private var isParked = false
     @ObservationIgnored private let config = SuggestionConfig()
     @ObservationIgnored private var candidates: [PlaceCandidate] = []
     @ObservationIgnored private var path: RoutePath?
@@ -226,6 +231,7 @@ final class TripModel {
         case .vehicle(let vehicle):
             self.vehicle = vehicle
             log(vehicle)
+            updateArrival(vehicle)
         case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
         case .route(let path):
             TripLog.write("route", ["km": TripLog.rounded(path.length / 1000, 1), "offRouteFor": offRouteSince.map { TripLog.rounded(now - $0, 1) }])
@@ -237,16 +243,36 @@ final class TripModel {
             offRouteSince = offRouteSince ?? now
             rerouteEnded = nil
         case .rerouting(false): rerouteEnded = now
-        case .spoken(let text): if settings.voice { speech.sayTurn(text) }
+        case .spoken(let text): if settings.voice, phase != .arrived { speech.sayTurn(text) }
         case .reachedStop:
             TripLog.write("reachedStop")
             if phase == .driving, stops.count > 1 { stops.removeFirst() }
         case .arrived:
-            guard phase == .driving else { return }
-            ticker?.cancel()
-            suggestion = nil
-            road.stop()
-            phase = .arrived
+            arrival.reset(); isParked = false
+            if phase == .driving { arrive() }
+        }
+    }
+
+    private func arrive() {
+        ticker?.cancel()
+        suggestion = nil
+        road.stop()
+        phase = .arrived
+    }
+
+    /// Parking near the destination also counts as arriving. If the car drives on, the trip goes on.
+    private func updateArrival(_ vehicle: Vehicle) {
+        guard phase == .driving || isParked, stops.count == 1, let destination else { return }
+        let wasThere = isParked
+        isParked = arrival.update(now: now, speed: vehicle.speed, distance: vehicle.coordinate.distance(to: destination.coordinate))
+        if isParked, phase == .driving {
+            TripLog.write("parked", ["m": TripLog.rounded(vehicle.coordinate.distance(to: destination.coordinate))])
+            arrive()
+        } else if wasThere, !isParked {
+            phase = .driving
+            road.start()
+            if let path { road.show(path) }
+            startTicker()
         }
     }
 
@@ -275,6 +301,7 @@ final class TripModel {
         speech.silence()
         road.stop()
         scheduler.reset()
+        arrival.reset(); isParked = false
         stops = []; routes = []; places = []; candidates = []
         guidance = nil; suggestion = nil; path = nil; problem = nil
         isPassenger = false
@@ -299,6 +326,10 @@ final class TripModel {
         scheduler.reset()
         road.start()
         road.beginTrip()
+        startTicker()
+    }
+
+    private func startTicker() {
         ticker?.cancel()
         ticker = Task {
             var second = 0
@@ -389,7 +420,8 @@ final class TripModel {
         // Off the route the driver has enough to think about, just as right before a turn.
         // A notice about the road goes first.
         let timeToTurn = isOffRoute || road.notice != nil ? 0 : timeToTurn
-        let shown = scheduler.update(now: now, timeToTurn: timeToTurn, candidates: ready)
+        let shown = scheduler.update(now: now, timeToTurn: timeToTurn, candidates: ready,
+                                     isNoticed: isOnScreen() || (settings.spokenSuggestions && settings.voice))
         guard shown?.id != suggestion?.id else { return }
         if let suggestion { TripLog.write("suggestionExpired", ["id": suggestion.id]) }
         suggestion = shown

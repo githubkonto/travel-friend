@@ -22,9 +22,21 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var maximumLiveDetour: TimeInterval = 10 * 60
     public var earliestNotice: TimeInterval = 5 * 60
     public var latestNotice: TimeInterval = 3 * 60
+    /// For a place that came up while the app was not on screen: how close it may be and still be suggested.
+    public var latestWaitingNotice: TimeInterval = 90
     public var displayDuration: TimeInterval = 20
     public var turnMargin: TimeInterval = 20
     public var minimumInterval: TimeInterval = 3 * 60
+
+    // Arrival
+    /// Standing still this close to the destination, in a straight line, counts as being there.
+    public var arrivalDistance: Double = 150
+    public var arrivalStandstill: TimeInterval = 8
+    /// Driving on within this time means the car had only stopped on the way.
+    public var arrivalRegret: TimeInterval = 2 * 60
+    /// Meters per second.
+    public var standingSpeed = 0.8
+    public var drivingSpeed = 3.0
 
     // Road information
     /// Points further than this from the route belong to another road.
