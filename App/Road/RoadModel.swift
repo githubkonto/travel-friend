@@ -82,6 +82,7 @@ final class RoadModel {
     }
 
     func dismissNotice() {
+        TripLog.write("noticeClosed", ["key": notice?.key])
         scheduler.dismiss()
         notice = nil
     }
@@ -111,7 +112,7 @@ final class RoadModel {
         let due = RoadFeed.allCases.filter { isDue($0, now) }
         for feed in due { triedAt[feed] = now }
         await withTaskGroup(of: (RoadFeed, Data?).self) { group in
-            for feed in due { group.addTask { (feed, try? await source.fetch(feed)) } }
+            for feed in due { group.addTask { await Self.fetch(feed, from: source) } }
             for await (feed, data) in group {
                 guard !Task.isCancelled, let data else { continue }
                 await apply(data, feed, date: now)
@@ -121,6 +122,18 @@ final class RoadModel {
         guard !Task.isCancelled else { return }
         missing = Set(RoadFeed.allCases.filter { info.isStale(fetchedAt[$0], $0, .now) })
         if !due.isEmpty { rematch() }
+    }
+
+    nonisolated private static func fetch(_ feed: RoadFeed, from source: any RoadSource) async -> (RoadFeed, Data?) {
+        let asked = ContinuousClock.now
+        do {
+            let data = try await source.fetch(feed)
+            await TripLog.write("feed", ["feed": feed.rawValue, "ms": TripLog.milliseconds(since: asked), "kb": data.count / 1024])
+            return (feed, data)
+        } catch {
+            await TripLog.write("feed", ["feed": feed.rawValue, "ms": TripLog.milliseconds(since: asked), "error": TripLog.code(error)])
+            return (feed, nil)
+        }
     }
 
     private func apply(_ data: Data, _ feed: RoadFeed, date: Date) async {
@@ -186,6 +199,7 @@ final class RoadModel {
         speedCameraDistance = camera.map { $0.start - position }
         if let camera, warnedCamera?.id != camera.item.id || moment.now - (warnedCamera?.time ?? 0) > 600 {
             warnedCamera = (camera.item.id, moment.now)
+            TripLog.write("speedCamera", ["id": camera.item.id, "m": TripLog.rounded(camera.start - position), "kmh": TripLog.rounded(moment.vehicle.speed * 3.6)])
             spoken.append(String(localized: "Fartkamera längre fram."))
         }
 
@@ -196,6 +210,10 @@ final class RoadModel {
                                            picturesWhenNeeded: settings.cameraPictures == .whenNeeded, isBusy: moment.isBusy), overview: ready)
         if shown != notice {
             let isNew = shown?.key != notice?.key
+            if isNew {
+                TripLog.write("notice", ["key": shown?.key, "m": shown.map { TripLog.rounded($0.start - position) }, "pace": TripLog.rounded(moment.pace, 1),
+                                         "turnS": moment.timeToTurn.map { TripLog.rounded($0) }])
+            }
             notice = shown
             if isNew, let shown, let text = RoadTexts.spoken(shown, from: position) { spoken.append(text) }
         }

@@ -85,7 +85,8 @@ final class MapboxBackend: NavigationBackend {
             course: location.course >= 0 ? location.course : nil,
             speed: max(0, location.speed),
             speedLimit: state.speedLimit.value.map { Int($0.converted(to: .kilometersPerHour).value.rounded()) },
-            roadName: state.roadName?.text)))
+            roadName: state.roadName?.text,
+            accuracy: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil)))
     }
 
     private func report(_ progress: RouteProgress) {

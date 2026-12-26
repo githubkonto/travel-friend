@@ -18,6 +18,7 @@ struct RootView: View {
         }
         .animation(.snappy(duration: 0.3), value: trip.phase)
         .animation(.snappy(duration: 0.2), value: mapIsMoved)
+        .onChange(of: mapIsMoved) { TripLog.write("mapMoved", ["moved": mapIsMoved]) }
         .onChange(of: trip.phase) { mapIsMoved = false }
         .sheet(item: $selected) { PlaceDetailView(candidate: $0) }
         #if DEBUG

@@ -23,6 +23,13 @@ final class AppSettings {
 
     let recents: RecentDestinations
 
+    /// For the trip log.
+    var logged: [String: Any?] {
+        ["upcomingTurns": upcomingTurns, "categories": categories.map(\.rawValue).sorted(), "liveSuggestions": liveSuggestions, "voice": voice,
+         "spokenSuggestions": spokenSuggestions, "roadWarnings": roadWarnings, "speedCameraWarnings": speedCameraWarnings,
+         "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue]
+    }
+
     @ObservationIgnored private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {

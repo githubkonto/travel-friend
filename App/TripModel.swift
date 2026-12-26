@@ -8,7 +8,9 @@ final class TripModel {
     enum Phase: Equatable { case home, planning, driving, exploring, arrived }
     enum Problem: Equatable { case noPosition, noRoute, noPlaces }
 
-    private(set) var phase = Phase.home
+    private(set) var phase = Phase.home {
+        didSet { if phase != oldValue { TripLog.shared?.phaseChanged(to: "\(phase)", settings: settings.logged) } }
+    }
     private(set) var vehicle: Vehicle?
     private(set) var guidance: Guidance?
     private(set) var routes: [RouteOption] = []
@@ -39,6 +41,7 @@ final class TripModel {
     @ObservationIgnored private var confirming: Task<Void, Never>?
     /// Detours confirmed by the router during this trip. nil means it could not answer.
     @ObservationIgnored private var confirmedDetours: [Int64: TimeInterval?] = [:]
+    @ObservationIgnored private var loggedAt: TimeInterval = 0
     @ObservationIgnored private var offRouteSince: TimeInterval?
     @ObservationIgnored private var rerouteEnded: TimeInterval?
     /// Changes when a trip starts or ends, so late answers for an old trip are ignored.
@@ -113,8 +116,11 @@ final class TripModel {
         problem = nil
         defer { if current == trip { isLoading = false } }
         do {
+            let asked = ContinuousClock.now
             let found = try await backend.planRoutes(to: stops)
             guard current == trip else { return true }
+            TripLog.write("planned", ["ms": TripLog.milliseconds(since: asked), "stops": stops.count,
+                                      "km": found.map { TripLog.rounded($0.distance / 1000, 1) }, "min": found.map { TripLog.rounded($0.duration / 60) }])
             guard !found.isEmpty else { throw NavigationFailure.noRoute }
             routes = found
             selectedRoute = 0
@@ -122,6 +128,7 @@ final class TripModel {
             return true
         } catch {
             guard current == trip else { return true }
+            TripLog.write("planFailed", ["error": TripLog.code(error)])
             problem = (error as? NavigationFailure) == .noPosition ? .noPosition : .noRoute
             return false
         }
@@ -176,6 +183,7 @@ final class TripModel {
 
     func acceptSuggestion() async {
         guard let accepted = suggestion else { return }
+        TripLog.write("accepted", ["id": accepted.id])
         dismissSuggestion()
         await add(accepted)
     }
@@ -199,12 +207,14 @@ final class TripModel {
             }
         } catch {
             guard current == trip else { return }
+            TripLog.write("addFailed", ["error": TripLog.code(error)])
             stops = previous
             problem = .noRoute
         }
     }
 
     func dismissSuggestion() {
+        TripLog.write("suggestionClosed", ["id": suggestion?.id])
         scheduler.resolve(now: now)
         suggestion = nil
     }
@@ -213,18 +223,24 @@ final class TripModel {
 
     private func handle(_ event: NavigationEvent) {
         switch event {
-        case .vehicle(let vehicle): self.vehicle = vehicle
+        case .vehicle(let vehicle):
+            self.vehicle = vehicle
+            log(vehicle)
         case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
         case .route(let path):
+            TripLog.write("route", ["km": TripLog.rounded(path.length / 1000, 1), "offRouteFor": offRouteSince.map { TripLog.rounded(now - $0, 1) }])
             self.path = path
             road.show(path)
             backOnRoute()
         case .rerouting(true):
+            if offRouteSince == nil { TripLog.write("offRoute") }
             offRouteSince = offRouteSince ?? now
             rerouteEnded = nil
         case .rerouting(false): rerouteEnded = now
         case .spoken(let text): if settings.voice { speech.sayTurn(text) }
-        case .reachedStop: if phase == .driving, stops.count > 1 { stops.removeFirst() }
+        case .reachedStop:
+            TripLog.write("reachedStop")
+            if phase == .driving, stops.count > 1 { stops.removeFirst() }
         case .arrived:
             guard phase == .driving else { return }
             ticker?.cancel()
@@ -232,6 +248,21 @@ final class TripModel {
             road.stop()
             phase = .arrived
         }
+    }
+
+    private func log(_ vehicle: Vehicle) {
+        guard TripLog.shared?.isOpen == true, now - loggedAt >= 0.9 else { return }
+        loggedAt = now
+        TripLog.write("pos", ["lat": TripLog.rounded(vehicle.coordinate.latitude, 5), "lon": TripLog.rounded(vehicle.coordinate.longitude, 5),
+                              "kmh": TripLog.rounded(vehicle.speed * 3.6), "course": vehicle.course.map { TripLog.rounded($0) },
+                              "acc": vehicle.accuracy.map { TripLog.rounded($0) }, "limit": vehicle.speedLimit, "road": vehicle.roadName])
+    }
+
+    private func logGuidance() {
+        guard phase == .driving, let guidance else { return }
+        TripLog.write("nav", ["step": guidance.stepIndex, "turnM": TripLog.rounded(guidance.stepDistanceRemaining), "turnS": TripLog.rounded(guidance.stepDurationRemaining),
+                              "leftKm": TripLog.rounded(guidance.distanceRemaining / 1000, 1), "leftS": TripLog.rounded(guidance.durationRemaining),
+                              "goneKm": TripLog.rounded(guidance.distanceTraveled / 1000, 2)])
     }
 
     private func resetTrip() {
@@ -273,6 +304,7 @@ final class TripModel {
             var second = 0
             while !Task.isCancelled {
                 if second % 5 == 0 {
+                    logGuidance()
                     if phase == .exploring, let vehicle { road.follow(vehicle) }
                     await refreshCandidates()
                 }
@@ -359,8 +391,11 @@ final class TripModel {
         let timeToTurn = isOffRoute || road.notice != nil ? 0 : timeToTurn
         let shown = scheduler.update(now: now, timeToTurn: timeToTurn, candidates: ready)
         guard shown?.id != suggestion?.id else { return }
+        if let suggestion { TripLog.write("suggestionExpired", ["id": suggestion.id]) }
         suggestion = shown
         guard let shown else { return }
+        TripLog.write("suggested", ["id": shown.id, "name": shown.place.name, "m": TripLog.rounded(shown.distanceAhead), "s": TripLog.rounded(shown.timeAhead),
+                                    "detourS": TripLog.rounded(shown.detour), "exact": shown.detourIsExact, "turnS": timeToTurn.map { TripLog.rounded($0) }])
         if settings.spokenSuggestions, settings.voice {
             speech.saySuggestion(String(localized: "Snart: \(shown.place.name)."))
         }
@@ -368,7 +403,11 @@ final class TripModel {
 
     private func exactDetour(_ candidate: PlaceCandidate, baseline: TimeInterval) async -> TimeInterval? {
         let withStop = inserting(candidate)
-        guard withStop.count > 1, let time = try? await backend.travelTime(to: withStop) else { return nil }
+        guard withStop.count > 1 else { return nil }
+        let asked = ContinuousClock.now
+        let answer = try? await backend.travelTime(to: withStop)
+        TripLog.write("detour", ["ms": TripLog.milliseconds(since: asked), "ok": answer != nil])
+        guard let time = answer else { return nil }
         return max(0, time - baseline)
     }
 

@@ -421,3 +421,46 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         return trip.places.first
     }
 }
+
+@MainActor @Suite(.serialized) struct TripLogTests {
+    private let folder = URL.temporaryDirectory.appending(path: "trip-log-tests-\(UUID().uuidString)")
+
+    private func lines() throws -> [[String: Any]] {
+        let name = try #require(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted().last)
+        return try String(contentsOf: folder.appending(path: name), encoding: .utf8).split(separator: "\n")
+            .map { try #require(try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) }
+    }
+
+    @Test func aTripBecomesOneFileWithEveryEvent() throws {
+        let log = TripLog(folder: folder)
+        log.write("early")  // no trip yet
+        log.phaseChanged(to: "planning", settings: ["voice": true])
+        log.write("pos", ["lat": 58.5, "road": nil])
+        log.phaseChanged(to: "driving", settings: [:])
+        log.phaseChanged(to: "home", settings: [:])
+        log.write("late")
+        log.finishWriting()
+        let lines = try lines(), events = lines.compactMap { $0["e"] as? String }
+        #expect(events.first == "start" && events.filter { $0 == "phase" }.count == 3)
+        #expect(events.contains("health") && !events.contains("early") && !events.contains("late"))
+        let position = try #require(lines.first { $0["e"] as? String == "pos" })
+        #expect(position["lat"] as? Double == 58.5 && position["road"] == nil)
+        #expect(!log.isOpen)
+        try FileManager.default.removeItem(at: folder)
+    }
+
+    @Test func oldTripsAreRemoved() throws {
+        let log = TripLog(folder: folder)
+        for index in 10..<50 { try Data().write(to: folder.appending(path: "trip-2020-01-\(index).jsonl")) }
+        log.phaseChanged(to: "exploring", settings: [:])
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        #expect(files.count == 30 && files.first == "trip-2020-01-21.jsonl")
+        log.phaseChanged(to: "home", settings: [:])
+        try FileManager.default.removeItem(at: folder)
+    }
+
+    @Test func errorsAreLoggedWithoutTheirAddress() {
+        let error = URLError(.timedOut, userInfo: [NSURLErrorFailingURLStringErrorKey: "https://example.com?access_token=secret"])
+        #expect(TripLog.code(error) == "NSURLErrorDomain -1001")
+    }
+}

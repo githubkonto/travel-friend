@@ -6,3 +6,4 @@ xcuserdata/
 Config/Secrets.xcconfig
 Tools/places/cache/
 Tools/places/__pycache__/
+TripLogs/

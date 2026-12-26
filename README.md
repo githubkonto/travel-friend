@@ -20,7 +20,9 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 |---|---|
 | `App/` | The SwiftUI app. `App/Road/` downloads and shows road information |
 | `Packages/TravelCore/` | Search, ranking, suggestion timing, turn times and road information. No Mapbox or UI |
+| `Tools/trip-log.py` | Fetches and summarises trip logs, see below |
 | `Tools/places/` | Builds the place database, see its README |
+| `Tools/icon/` | Drawings of the app icon. The pictures in `Assets.xcassets` are made from them, 1024 × 1024 |
 | `project.yml` | Xcode project definition; the `.xcodeproj` is generated |
 
 ## Test
@@ -53,6 +55,13 @@ The app asks for contacts the first time someone taps "Sök bland dina kontakter
 phone and not copied; only one chosen as a destination is kept, in the recent destinations. The address of a chosen contact is sent to Mapbox, but not the name (`Stop.publicName`); what is typed
 in the search box is sent as in any search. Mapbox may answer with a similar address far away, so `PostalAddress.isSame` checks
 it and lets the user choose when it differs. The latest 20 destinations are kept on the phone.
+
+## Trip log
+
+Debug builds write each trip to a file on the phone: battery, heat, processor, memory, hangs, connection, positions, turns,
+speech, suggestions, warnings and downloads. Nothing is sent anywhere, and released apps write no log. The last 30 trips are kept.
+Connect the phone and run `Tools/trip-log.py` to fetch the logs to `TripLogs/`, which git ignores, and summarise the newest trip.
+The files hold the whole journey, including where it began and ended. The battery can only be judged when the phone is not charging.
 
 ## Data credits
 

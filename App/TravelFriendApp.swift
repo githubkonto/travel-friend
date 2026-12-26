@@ -5,6 +5,9 @@ import TravelCore
 @main
 struct TravelFriendApp: App {
     @State private var trip: TripModel?
+    #if DEBUG
+    private let reports = SystemReports(folder: TripLog.folder)
+    #endif
 
     init() {
         // The database is part of the app, so it is always there unless the build is broken.
@@ -13,6 +16,7 @@ struct TravelFriendApp: App {
         var backend: (any NavigationBackend)?
         var roadSource: (any RoadSource)? = RoadDownloader()
         #if DEBUG
+        TripLog.shared = TripLog()
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-demo") {
             backend = DemoBackend(pace: max(1, UserDefaults.standard.double(forKey: "pace")))

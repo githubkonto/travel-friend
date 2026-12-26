@@ -8,6 +8,8 @@ struct Vehicle: Equatable, Sendable {
     var speed: Double
     var speedLimit: Int?
     var roadName: String?
+    /// Meters the position may be wrong.
+    var accuracy: Double?
 }
 
 struct Guidance: Equatable, Sendable {
