@@ -182,6 +182,7 @@ final class RoadModel {
         var timeToTurn: TimeInterval?
         /// A place is being suggested.
         var isBusy: Bool
+        var isOnScreen = true
         var now: TimeInterval
     }
 
@@ -207,7 +208,8 @@ final class RoadModel {
         prefetchPictures(moment, settings)
         ready.cameras.removeAll { !RoadPictures.isLoaded($0.item) }
         let shown = scheduler.update(.init(now: moment.now, position: position, pace: moment.pace, timeToTurn: moment.timeToTurn, warnings: settings.roadWarnings,
-                                           picturesWhenNeeded: settings.cameraPictures == .whenNeeded, isBusy: moment.isBusy), overview: ready)
+                                           picturesWhenNeeded: settings.cameraPictures == .whenNeeded, isBusy: moment.isBusy,
+                                           isNoticed: moment.isOnScreen || (settings.voice && settings.spokenWarnings)), overview: ready)
         if shown != notice {
             let isNew = shown?.key != notice?.key
             if isNew {

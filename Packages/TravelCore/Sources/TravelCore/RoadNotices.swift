@@ -59,11 +59,13 @@ public struct RoadNoticeScheduler: Sendable {
         public var picturesWhenNeeded: Bool
         /// A place is being suggested. Pictures wait for it.
         public var isBusy: Bool
+        /// False when a notice would be neither seen nor heard. It then waits.
+        public var isNoticed: Bool
 
         public init(now: TimeInterval, position: Double, pace: Double, timeToTurn: TimeInterval?, warnings: Bool = true, pictures: Bool = true,
-                    picturesWhenNeeded: Bool = false, isBusy: Bool = false) {
+                    picturesWhenNeeded: Bool = false, isBusy: Bool = false, isNoticed: Bool = true) {
             self.now = now; self.position = position; self.pace = pace; self.timeToTurn = timeToTurn
-            self.warnings = warnings; self.pictures = pictures; self.picturesWhenNeeded = picturesWhenNeeded; self.isBusy = isBusy
+            self.warnings = warnings; self.pictures = pictures; self.picturesWhenNeeded = picturesWhenNeeded; self.isBusy = isBusy; self.isNoticed = isNoticed
         }
     }
 
@@ -72,6 +74,7 @@ public struct RoadNoticeScheduler: Sendable {
     private var shownIncidents: Set<String> = []
     private var shownCameras: Set<String> = []
     private var lastSlippery: (time: TimeInterval, code: Int)?
+    private var earlierSlippery: (time: TimeInterval, code: Int)?
     private var lastCamera: TimeInterval?
     private let config: SuggestionConfig
 
@@ -79,6 +82,10 @@ public struct RoadNoticeScheduler: Sendable {
 
     @discardableResult
     public mutating func update(_ s: Situation, overview: RoadOverview) -> RoadNotice? {
+        guard s.isNoticed else {
+            takeBack()
+            return nil
+        }
         let turnIsClose = s.timeToTurn.map { $0 < config.turnMargin } ?? false
         if let current = active {
             let isAllowed = current.isUrgent ? s.warnings : s.pictures
@@ -89,12 +96,23 @@ public struct RoadNoticeScheduler: Sendable {
         guard !turnIsClose, let next = next(s, overview) else { return nil }
         switch next {
         case .incident(let i): shownIncidents.insert(i.item.id)
-        case .slippery(let stretch): lastSlippery = (s.now, stretch.item.code)
+        case .slippery(let stretch): earlierSlippery = lastSlippery; lastSlippery = (s.now, stretch.item.code)
         case .camera(let c): shownCameras.insert(c.item.id); lastCamera = s.now
         }
         active = next
         shownAt = s.now
         return next
+    }
+
+    /// The app was hidden before the notice had been shown long enough, so it counts as not shown.
+    private mutating func takeBack() {
+        switch active {
+        case .incident(let i): shownIncidents.remove(i.item.id)
+        case .slippery: lastSlippery = earlierSlippery
+        case .camera(let c): shownCameras.remove(c.item.id); lastCamera = nil
+        case nil: break
+        }
+        active = nil
     }
 
     private func next(_ s: Situation, _ overview: RoadOverview) -> RoadNotice? {

@@ -351,6 +351,18 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         #expect(road.notice == nil)
     }
 
+    @Test func anAccidentWaitsWhileTheAppIsHidden() async throws {
+        await trip.plan(to: motala)
+        trip.isOnScreen = { false }
+        trip.startTrip()
+        backend.drive()
+        try await wait { !road.overview.incidents.isEmpty && road.weather != nil }
+        try await Task.sleep(for: .seconds(2))
+        #expect(road.notice == nil)
+        trip.isOnScreen = { true }
+        try await wait { road.notice != nil }
+    }
+
     @Test func nothingIsShownRightBeforeATurn() async throws {
         await trip.plan(to: motala)
         trip.startTrip()

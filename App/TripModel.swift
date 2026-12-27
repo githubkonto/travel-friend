@@ -404,7 +404,7 @@ final class TripModel {
         guard let vehicle, phase == .exploring || guidance != nil else { return }
         let pace = guidance.map { $0.distanceRemaining / max($0.durationRemaining, 1) } ?? max(vehicle.speed, 14)
         let text = road.update(.init(vehicle: vehicle, traveled: guidance?.distanceTraveled, pace: pace, timeToTurn: isOffRoute ? 0 : timeToTurn,
-                                     isBusy: suggestion != nil, now: now), settings: settings)
+                                     isBusy: suggestion != nil, isOnScreen: isOnScreen(), now: now), settings: settings)
         if let text, settings.voice, settings.spokenWarnings { speech.sayWarning(text) }
     }
 

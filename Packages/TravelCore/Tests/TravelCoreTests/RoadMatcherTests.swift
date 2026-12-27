@@ -127,8 +127,8 @@ struct RoadMatcherTests {
 struct RoadNoticeTests {
     typealias Situation = RoadNoticeScheduler.Situation
     private func at(_ now: TimeInterval, _ position: Double, turn: TimeInterval? = nil, warnings: Bool = true, pictures: Bool = true, whenNeeded: Bool = false,
-                    busy: Bool = false) -> Situation {
-        Situation(now: now, position: position, pace: 20, timeToTurn: turn, warnings: warnings, pictures: pictures, picturesWhenNeeded: whenNeeded, isBusy: busy)
+                    busy: Bool = false, noticed: Bool = true) -> Situation {
+        Situation(now: now, position: position, pace: 20, timeToTurn: turn, warnings: warnings, pictures: pictures, picturesWhenNeeded: whenNeeded, isBusy: busy, isNoticed: noticed)
     }
     private func on<T>(_ item: T, _ start: Double, _ end: Double? = nil) -> OnRoad<T> { OnRoad(item: item, start: start, end: end ?? start, pass: 0) }
 
@@ -141,6 +141,39 @@ struct RoadNoticeTests {
         #expect(s.update(at(30, 9_400), overview: o) != nil)
         #expect(s.update(at(35, 9_500), overview: o) == nil)
         #expect(s.update(at(60, 10_000), overview: o) == nil)
+    }
+
+    @Test func anIncidentWaitsUntilSomeoneCanNoticeIt() {
+        var o = RoadOverview(); o.incidents = [on(incident("a", []), 10_000, 11_000)]
+        var s = RoadNoticeScheduler()
+        for second in 0..<300 { #expect(s.update(at(Double(second), Double(second) * 20, noticed: false), overview: o) == nil) }
+        #expect(s.update(at(300, 6_000, turn: 10), overview: o) == nil, "a turn comes first")
+        #expect(s.update(at(310, 6_200), overview: o) == .incident(o.incidents[0]))
+        // Hidden after a few seconds: shown again.
+        #expect(s.update(at(313, 6_260, noticed: false), overview: o) == nil)
+        #expect(s.update(at(340, 6_800), overview: o) == .incident(o.incidents[0]))
+        #expect(s.update(at(356, 7_100), overview: o) == nil)
+        #expect(s.update(at(400, 8_000), overview: o) == nil, "seen once is enough")
+    }
+
+    @Test func anIncidentPassedUnseenIsNotShownAfterwards() {
+        var o = RoadOverview(); o.incidents = [on(incident("a", []), 5_000, 6_000)]
+        var s = RoadNoticeScheduler()
+        s.update(at(0, 0, noticed: false), overview: o)
+        #expect(s.update(at(310, 6_200), overview: o) == nil)
+    }
+
+    @Test func aHiddenSlipperyRoadAndPictureComeBack() {
+        var o = RoadOverview(); o.stretches = [on(stretch("a", [], code: 3), 0, 20_000)]
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 100), overview: o) != nil)
+        s.update(at(2, 140, noticed: false), overview: o)
+        #expect(s.update(at(60, 1_300), overview: o) == .slippery(o.stretches[0]))
+        o = RoadOverview(); o.cameras = [on(camera("a", 58), 4_000)]
+        s.reset()
+        #expect(s.update(at(0, 0), overview: o) != nil)
+        s.update(at(2, 40, noticed: false), overview: o)
+        #expect(s.update(at(30, 600), overview: o) == .camera(o.cameras[0]))
     }
 
     @Test func aClosedRoadIsToldEarlierAndMinorWorkNever() {
