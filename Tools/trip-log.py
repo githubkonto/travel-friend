@@ -134,6 +134,12 @@ def summarise(path, places):
         elif e == "notice": out(f"{at} " + (f"notice {l['key'].split('-')[0]}: {l['m'] / 1000:.1f} km, {l['m'] / max(l['pace'], 1) / 60:.1f} min ahead{turn}" if "key" in l else "notice gone"))
         else: out(f"{at} {e}")
 
+    temperatures = of(lines, "roadTemperature")
+    if temperatures:
+        stations = [t for i, t in enumerate(temperatures) if i == 0 or t["station"] != temperatures[i - 1]["station"]]
+        out(f"Road temperature from {len(stations)} stations, typically {middle([t['m'] for t in temperatures]) / 1000:.0f} km away, at most {max(t['m'] for t in temperatures) / 1000:.0f} km")
+        for t in stations: out(f"{clock(t['t'])} {t['station'] + ' ' if places else ''}{t.get('c', '?')}° from {t['m'] / 1000:.1f} km {t['side']}")
+
     out("\n-- Network")
     feeds = of(lines, "feed")
     for name in sorted({f["feed"] for f in feeds}):

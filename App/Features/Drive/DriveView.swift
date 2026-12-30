@@ -102,7 +102,7 @@ struct DriveView: View {
                 if let limit = vehicle.speedLimit {
                     SpeedLimitSign(limit: limit, size: 46)
                 }
-                if let weather = trip.road.weather { RoadTemperatureView(weather: weather, limit: trip.road.config.coldRoad) }
+                if let weather = trip.road.weather { RoadTemperatureView(nearby: weather, config: trip.road.config) }
             }
             .padding(8)
             .background(Theme.surface(scheme), in: .rect(cornerRadius: 18, style: .continuous))

@@ -75,27 +75,61 @@ struct RoadNoticeCard: View {
     }
 }
 
-/// Road temperature beside the speed.
+/// Road temperature beside the speed, and how far away it was measured.
 struct RoadTemperatureView: View {
-    var weather: RoadWeather
-    var limit: Double
+    @Environment(\.colorScheme) private var scheme
+    var nearby: NearbyWeather
+    var config: SuggestionConfig
 
     var body: some View {
-        if let temperature = weather.roadTemperature {
-            let isCold = weather.isWintry(below: limit)
+        if let temperature = nearby.weather.roadTemperature {
+            let isCold = nearby.weather.isWintry(below: config.coldRoad), isFar = nearby.isFar(config)
             VStack(spacing: -2) {
                 HStack(spacing: 3) {
                     if isCold { Image(systemName: "snowflake").font(.system(size: 16, weight: .bold)) }
                     Text(verbatim: RoadTexts.degrees(temperature)).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
                 }
-                Text("vägbana").font(.system(size: 13, weight: .medium)).opacity(0.8)
+                place.font(.system(size: 14, weight: .medium)).monospacedDigit().lineLimit(1).fixedSize().opacity(isFar ? 1 : 0.85)
             }
-            .foregroundStyle(isCold ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .foregroundStyle(color(isCold: isCold, isFar: isFar))
             .padding(.horizontal, 10)
             .frame(minWidth: 62, minHeight: 50)
-            .background(isCold ? RoadTexts.cold : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+            .background(isCold ? RoadTexts.cold.opacity(isFar ? 0.18 : 1) : .clear, in: .rect(cornerRadius: 12, style: .continuous))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Vägbanans temperatur \(RoadTexts.degrees(temperature))")
+            .accessibilityLabel(Text(verbatim: spoken(temperature)))
+        }
+    }
+
+    /// Paler far away, but still easy to read.
+    private func color(isCold: Bool, isFar: Bool) -> Color {
+        if !isCold { return isFar ? .secondary : .primary }
+        if !isFar { return .white }
+        return scheme == .dark ? Color(red: 0.45, green: 0.72, blue: 0.98) : RoadTexts.cold
+    }
+
+    @ViewBuilder private var place: some View {
+        if let kilometers = nearby.kilometers(config) {
+            HStack(spacing: 3) {
+                Text("väg")
+                switch nearby.side {
+                case .ahead: Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                case .behind: Image(systemName: "arrow.down").font(.system(size: 12, weight: .bold))
+                case .elsewhere: EmptyView()
+                }
+                Text("\(kilometers) km")
+            }
+        } else {
+            Text("väg här")
+        }
+    }
+
+    private func spoken(_ temperature: Double) -> String {
+        let value = RoadTexts.degrees(temperature)
+        guard let kilometers = nearby.kilometers(config) else { return String(localized: "Vägbanans temperatur \(value) här") }
+        return switch nearby.side {
+        case .ahead: String(localized: "Vägbanans temperatur \(value), \(kilometers) km fram")
+        case .behind: String(localized: "Vägbanans temperatur \(value), \(kilometers) km bakåt")
+        case .elsewhere: String(localized: "Vägbanans temperatur \(value), \(kilometers) km bort")
         }
     }
 }

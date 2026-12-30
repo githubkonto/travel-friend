@@ -199,6 +199,54 @@ struct SpeedCameraWatchTests {
     }
 }
 
+struct NearbyWeatherTests {
+    /// The car drives north along longitude 15 from 58°. One degree is about 111.2 km.
+    private func shown(at position: Double, on route: [(String, Double, Double?)], other: [RoadWeather] = [], date: Date = now) -> NearbyWeather? {
+        func latitude(_ meters: Double) -> Double { 58 + meters / Coordinate.metersPerDegree }
+        var info = RoadInfo(), o = RoadOverview()
+        o.weather = route.map { OnRoad(item: station($0.0, latitude($0.1), $0.2), start: $0.1, end: $0.1, pass: 0) }
+        info.weather = o.weather.map(\.item) + other
+        return info.nearbyWeather(on: o, position: position, coordinate: Coordinate(latitude: latitude(position), longitude: 15), at: date)
+    }
+
+    @Test func theNearestAlongTheRouteWithDirection() {
+        let route: [(String, Double, Double?)] = [("a", 1_000, 3), ("none", 6_000, nil), ("b", 9_000, -1)]
+        let behind = shown(at: 4_000, on: route)
+        #expect(behind?.weather.id == "a" && behind?.side == .behind && behind?.distance == 3_000 && behind?.kilometers() == 3)
+        let ahead = shown(at: 7_000, on: route)
+        #expect(ahead?.weather.id == "b" && ahead?.side == .ahead && ahead?.kilometers() == 2)
+        #expect(shown(at: 60_000, on: route) == nil)
+        #expect(shown(at: 4_000, on: route, date: now + 3_600) == nil)
+    }
+
+    @Test func hereNearAndFar() {
+        let route: [(String, Double, Double?)] = [("a", 20_000, 3)]
+        #expect(shown(at: 19_100, on: route)?.kilometers() == nil && shown(at: 20_900, on: route)?.kilometers() == nil)
+        #expect(shown(at: 18_900, on: route)?.kilometers() == 1)
+        #expect(shown(at: 10_100, on: route)?.isFar() == false && shown(at: 9_900, on: route)?.isFar() == true)
+    }
+
+    @Test func aStationAtAnotherRoadHasToBeMuchNearer() {
+        // About 5.9 km east of the start.
+        let other = [station("other", 58, 0, longitude: 15.1)]
+        #expect(shown(at: 0, on: [("route", 8_000, 2)], other: other)?.weather.id == "route")
+        let nearer = shown(at: 0, on: [("route", 10_000, 2)], other: other)
+        #expect(nearer?.weather.id == "other" && nearer?.side == .elsewhere && nearer?.kilometers() == 6)
+        #expect(shown(at: 0, on: [], other: other)?.side == .elsewhere)
+        #expect(shown(at: 0, on: [], other: [station("far", 58, 0, longitude: 15.3)]) == nil)
+    }
+
+    @Test func aWindingRouteIsNotMistakenForAnotherRoad() {
+        // The same station is 10 km along the route but only 4 km away in a straight line.
+        var info = RoadInfo(), o = RoadOverview()
+        let place = station("a", 58 + 4_000 / Coordinate.metersPerDegree, 1)
+        info.weather = [place]
+        o.weather = [OnRoad(item: place, start: 10_000, end: 10_000, pass: 0)]
+        let shown = info.nearbyWeather(on: o, position: 0, coordinate: Coordinate(latitude: 58, longitude: 15), at: now)
+        #expect(shown?.side == .ahead && shown?.distance == 10_000)
+    }
+}
+
 struct RoadConditionsTests {
     private func conditions(heading: Double = 0, _ change: (inout RoadWeather) -> Void) -> RoadConditions {
         var weather = station("s", 58, 5)
@@ -388,13 +436,5 @@ struct RoadNoticeTests {
         #expect(abs(try #require(path.position(of: point, near: 33_000)) - 33_358) < 20)
         #expect(path.position(of: point, near: 22_000) == nil)
         #expect(path.position(of: Coordinate(latitude: 58.1, longitude: 15.1), near: 11_000) == nil)
-    }
-
-    @Test func theNearestCurrentMeasurementIsShown() {
-        var o = RoadOverview(); o.weather = [on(station("a", 58, 3), 1_000), on(station("b", 58, -1), 9_000), on(station("none", 58, nil), 6_000)]
-        #expect(o.weather(at: 2_000, on: now)?.id == "a")
-        #expect(o.weather(at: 7_000, on: now)?.id == "b")
-        #expect(o.weather(at: 60_000, on: now) == nil)
-        #expect(o.weather(at: 2_000, on: now + 3_600) == nil)
     }
 }

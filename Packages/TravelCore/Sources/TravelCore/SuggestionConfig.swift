@@ -48,6 +48,14 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var coldRoad = 1.0
     /// Measurements further from the car than this say little about the road here.
     public var weatherReach: Double = 25_000
+    /// The same for stations at other roads, in a straight line.
+    public var otherRoadWeatherReach: Double = 12_500
+    /// A station at another road has to be this much nearer to be used.
+    public var otherRoadAdvantage: Double = 3_000
+    /// Within this the car is at the station.
+    public var weatherHere: Double = 1_000
+    /// Further away than this the temperature is shown paler.
+    public var weatherFar: Double = 10_000
     public var incidentNotice: TimeInterval = 10 * 60
     /// A closed road needs time to choose another way.
     public var closedRoadNotice: TimeInterval = 30 * 60

@@ -66,6 +66,9 @@
     "%@ omväg" : {
 
     },
+    "%lld km" : {
+
+    },
     "%lld m/s" : {
 
     },
@@ -599,6 +602,12 @@
     "Utvalda" : {
 
     },
+    "väg" : {
+
+    },
+    "väg här" : {
+
+    },
     "Vägarbete" : {
 
     },
@@ -610,6 +619,39 @@
     },
     "Vägbanans temperatur %@" : {
 
+    },
+    "Vägbanans temperatur %@ här" : {
+
+    },
+    "Vägbanans temperatur %@, %lld km bakåt" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Vägbanans temperatur %1$@, %2$lld km bakåt"
+          }
+        }
+      }
+    },
+    "Vägbanans temperatur %@, %lld km bort" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Vägbanans temperatur %1$@, %2$lld km bort"
+          }
+        }
+      }
+    },
+    "Vägbanans temperatur %@, %lld km fram" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Vägbanans temperatur %1$@, %2$lld km fram"
+          }
+        }
+      }
     },
     "Vägen avstängd" : {
 

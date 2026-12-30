@@ -10,7 +10,8 @@ final class RoadModel {
     /// Meters from the start of the path that `overview` describes.
     private(set) var position = 0.0
     private(set) var notice: RoadNotice?
-    private(set) var weather: RoadWeather?
+    /// The road temperature to show, and where it was measured.
+    private(set) var weather: NearbyWeather?
     /// A speed camera close ahead.
     private(set) var speedCamera: SpeedCameraWarning?
     /// Nothing is known yet, but answers are on their way.
@@ -202,8 +203,12 @@ final class RoadModel {
         guard isAvailable, let path else { return nil }
         let expected = moment.traveled ?? position
         position = path.position(of: moment.vehicle.coordinate, near: expected) ?? expected
-        weather = overview.weather(at: position, on: .now, config: config)
-            ?? info.weather(near: moment.vehicle.coordinate, on: .now, config: config)
+        let old = weather
+        weather = info.nearbyWeather(on: overview, position: position, coordinate: moment.vehicle.coordinate, at: .now, config: config)
+        if let weather, weather.weather.id != old?.weather.id || weather.side != old?.side || weather.kilometers(config) != old?.kilometers(config) {
+            TripLog.write("roadTemperature", ["station": weather.weather.name, "c": weather.weather.roadTemperature.map { TripLog.rounded($0, 1) },
+                                              "m": TripLog.rounded(weather.distance), "side": weather.side.rawValue])
+        }
 
         var spoken: [String] = []
         let camera = settings.speedCameraWarnings ? overview.speedCamera(ahead: position, speed: moment.vehicle.speed, config: config) : nil

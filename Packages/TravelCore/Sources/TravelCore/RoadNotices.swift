@@ -164,22 +164,6 @@ extension RoadOverview {
         let reach = max(config.speedCameraMinimumDistance, speed * config.speedCameraNotice)
         return speedCameras.first { $0.start >= position && $0.start - position <= reach }
     }
-
-    /// The latest measurement that best describes the road at the car.
-    public func weather(at position: Double, on date: Date, config: SuggestionConfig = .init()) -> RoadWeather? {
-        weather.filter { $0.item.roadTemperature != nil && abs($0.start - position) <= config.weatherReach && $0.item.isCurrent(on: date) }
-            .min { abs($0.start - position) < abs($1.start - position) }?.item
-    }
-}
-
-extension RoadInfo {
-    /// For roads without a station of their own.
-    public func weather(near position: Coordinate, on date: Date, config: SuggestionConfig = .init()) -> RoadWeather? {
-        weather.filter { $0.roadTemperature != nil && $0.isCurrent(on: date) }
-            .map { ($0, $0.coordinate.distance(to: position)) }
-            .filter { $0.1 <= config.weatherReach / 2 }
-            .min { $0.1 < $1.1 }?.0
-    }
 }
 
 extension RoadWeather {

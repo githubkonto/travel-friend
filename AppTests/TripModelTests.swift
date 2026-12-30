@@ -341,7 +341,7 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         backend.drive()
         try await wait { !road.overview.incidents.isEmpty }
         try await wait { trip.suggestion != nil }
-        #expect(road.notice == nil && road.weather?.roadTemperature == -2)
+        #expect(road.notice == nil && road.weather?.weather.roadTemperature == -2)
         #expect(road.notice == nil)
         settings.roadWarnings = true
         backend.drive(traveled: 3_000)
