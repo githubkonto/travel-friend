@@ -21,14 +21,19 @@ struct RoadFeedTests {
     @Test func weatherSurvivesMissingAndOddValues() throws {
         let stations = try RoadFeed.readWeather(answer("WeatherMeasurepoint", """
             {"Id":"222","Name":"Stocksund","Geometry":{"WGS84":"POINT (18.04221 59.38437)"},"Observation":{"Sample":"2026-12-23T17:35:03.001+01:00",\
-            "Weather":{"Precipitation":"snow"},"Surface":{"Temperature":{"Origin":"measured","Value":1.7}},"Air":{"Temperature":{"Value":2.4}}}},
-            {"Id":"9","Geometry":{"WGS84":"POINT (18 59 12.5)"},"Observation":{"Sample":"2026-12-23T17:35:03+01:00","Surface":{"Temperature":{"Origin":"measured"},"Ice":true}}},
+            "Weather":{"Precipitation":"freezing_rain"},"Surface":{"Temperature":{"Origin":"measured","Value":1.7}},\
+            "Air":{"Temperature":{"Value":2.4},"RelativeHumidity":{"Value":93.4},"Dewpoint":{"Value":-1.2},"VisibleDistance":{"Value":400}},\
+            "Wind":[{"Direction":{"Value":128}}],"Aggregated10minutes":{"Wind":{"SpeedAverage":{"Value":6.2},"SpeedMax":{"Value":11}}}}},
+            {"Id":"9","Geometry":{"WGS84":"POINT (18 59 12.5)"},"Observation":{"Sample":"2026-12-23T17:35:03+01:00","Weather":{"Precipitation":"no"},"Surface":{"Temperature":{"Origin":"measured"},"Ice":true}}},
             {"Id":"broken"}
             """))
         #expect(stations.map(\.id) == ["222", "9"])
         #expect(stations[0].coordinate == Coordinate(latitude: 59.38437, longitude: 18.04221))
         #expect(stations[0].roadTemperature == 1.7 && stations[0].airTemperature == 2.4)
-        #expect(stations[0].isWintry(below: 1))  // it is snowing
+        #expect(stations[0].precipitation == .freezingRain && stations[0].isWintry(below: 1))
+        #expect(stations[0].wind == 6.2 && stations[0].gust == 11 && stations[0].windDirection == 128)
+        #expect(stations[0].visibility == 400 && stations[0].humidity == 93.4 && stations[0].dewpoint == -1.2)
+        #expect(stations[1].wind == nil && stations[1].visibility == nil && stations[1].precipitation == nil)
         #expect(stations[1].roadTemperature == nil && stations[1].hasIce)
         #expect(abs(stations[0].measuredAt.timeIntervalSince1970 - 1798043703.001) < 0.01)
     }

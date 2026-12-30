@@ -10,8 +10,12 @@ struct DemoRoadSource: RoadSource {
         if UserDefaults.standard.bool(forKey: "roadOffline") { throw URLError(.notConnectedToInternet) }
         let now = Date.now.addingTimeInterval(-300).formatted(.iso8601), later = Date.now.addingTimeInterval(7_200).formatted(.iso8601)
         return switch feed {
-        case .weather: answer("WeatherMeasurepoint", [("1", "Ödeshög", "14.668 58.262", 0.4), ("2", "Vadstena", "14.888 58.446", -2.3)].map {
-            #"{"Id":"\#($0.0)","Name":"\#($0.1)","Geometry":{"WGS84":"POINT (\#($0.2))"},"Observation":{"Sample":"\#(now)","Surface":{"Temperature":{"Value":\#($0.3)}}}}"#
+        // Alvastra has a hard side wind and snow, Motala nothing special, and the camera in Vadstena no station of its own.
+        case .weather: answer("WeatherMeasurepoint", [("1", "Ödeshög", "14.668 58.262", 0.4, 0.9, 3.0, 5.0, 20_000, "no"), ("2", "Vadstena", "14.888 58.446", -2.3, -1.8, 4.0, 7.0, 20_000, "no"),
+                                                      ("537", "Alvastra", "14.690 58.318", -1.6, -0.8, 11.0, 18.0, 400, "snow"), ("547", "Motala", "14.985 58.505", 2.2, 3.1, 2.0, 4.0, 20_000, "no")].map {
+            #"{"Id":"\#($0.0)","Name":"\#($0.1)","Geometry":{"WGS84":"POINT (\#($0.2))"},"Observation":{"Sample":"\#(now)","Weather":{"Precipitation":"\#($0.8)"},"#
+                + #""Surface":{"Temperature":{"Value":\#($0.3)}},"Air":{"Temperature":{"Value":\#($0.4)},"RelativeHumidity":{"Value":93},"Dewpoint":{"Value":-1.7},"#
+                + #""VisibleDistance":{"Value":\#($0.7)}},"Wind":[{"Direction":{"Value":290}}],"Aggregated10minutes":{"Wind":{"SpeedAverage":{"Value":\#($0.5)},"SpeedMax":{"Value":\#($0.6)}}}}}"#
         })
         case .incidents: answer("Situation", [
             ("1", "Olycka", "accident", "Accident", 4, "Väg 50", "Två personbilar. Ett körfält är avstängt.", "14.752 58.372, 14.790 58.398"),
@@ -33,7 +37,7 @@ struct DemoRoadSource: RoadSource {
         case .cameras: answer("Camera", [("1", "Alvastra", "14.690 58.318", "537"), ("2", "Vadstena", "14.888 58.446", "529"), ("3", "Motala", "14.985 58.505", "547")].map {
             let picture = "https://api.trafikinfo.trafikverket.se/v2/Images/data/road.infrastructure.camera/RoadConditionCamera_VViS_\($0.3)_K1"
             return """
-                {"Id":"\($0.0)","Name":"\($0.1)","Geometry":{"WGS84":"POINT (\($0.2))"},"PhotoTime":"\(now)","PhotoUrl":"\(picture).jpg",\
+                {"Id":"\($0.0)","Name":"\($0.1)","CameraGroup":"\($0.3 == "529" ? "" : "SE_STA_VVIS\($0.3)")","Geometry":{"WGS84":"POINT (\($0.2))"},"PhotoTime":"\(now)","PhotoUrl":"\(picture).jpg",\
                 "PhotoUrlThumbnail":"\(picture)_thumbnail.jpg","PhotoUrlFullsize":"\(picture)_fullsize.jpg"}
                 """
         })

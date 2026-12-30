@@ -31,7 +31,7 @@ struct RoadSection: View {
                 pictures(overview, position)
             }
         }
-        .sheet(item: $opened) { RoadCameraView(camera: $0, position: position) }
+        .sheet(item: $opened) { RoadCameraView(camera: $0, position: position, conditions: overview.conditions[$0.id]) }
     }
 
     @ViewBuilder private func warnings(_ overview: RoadOverview, _ position: Double) -> some View {
@@ -136,16 +136,24 @@ private struct RoadCameraView: View {
     @Environment(\.dismiss) private var dismiss
     var camera: OnRoad<RoadCamera>
     var position: Double
+    var conditions: RoadConditions?
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
-                RoadPicture(camera: camera.item, size: .full).aspectRatio(16 / 10, contentMode: .fit).clipShape(.rect(cornerRadius: 14, style: .continuous))
-                Text(verbatim: "\(RoadTexts.distance(camera.start, from: position)) · \(RoadTexts.age(camera.item.takenAt))").font(.headline).monospacedDigit()
-                Text("Bild: Trafikverket").font(.footnote).foregroundStyle(.secondary)
-                Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    RoadPicture(camera: camera.item, size: .full).aspectRatio(16 / 10, contentMode: .fit).clipShape(.rect(cornerRadius: 14, style: .continuous))
+                    Text(verbatim: "\(RoadTexts.distance(camera.start, from: position)) · \(RoadTexts.age(camera.item.takenAt))").font(.headline).monospacedDigit()
+                    if let conditions {
+                        RoadConditionsView(conditions: conditions)
+                        if let humidity = conditions.weather.humidity { LabeledContent("Luftfuktighet") { Text(verbatim: "\(Int(humidity.rounded())) %") } }
+                        if let dewpoint = conditions.weather.dewpoint { LabeledContent("Daggpunkt") { Text(verbatim: RoadTexts.degrees(dewpoint)) } }
+                        Text("Uppmätt \(TravelFormat.clock(conditions.weather.measuredAt))").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Text(conditions == nil ? "Bild: Trafikverket" : "Bild och mätvärden: Trafikverket").font(.footnote).foregroundStyle(.secondary)
+                }
+                .padding(16)
             }
-            .padding(16)
             .navigationTitle(camera.item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } } }

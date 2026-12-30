@@ -20,6 +20,8 @@ public struct RoadOverview: Sendable {
     public var cameras: [OnRoad<RoadCamera>] = []
     public var speedCameras: [OnRoad<SpeedCamera>] = []
     public var warnings: [OnRoad<WeatherWarning>] = []
+    /// What the weather station at a camera measures. Missing for cameras without a station of their own.
+    public var conditions: [OnRoad<RoadCamera>.ID: RoadConditions] = [:]
     public init() {}
 
     public var coldest: OnRoad<RoadWeather>? {
@@ -79,6 +81,11 @@ public struct RoadMatcher: Sendable {
         var result = RoadOverview()
         result.weather = place(info.weather.filter { $0.isCurrent(on: date) }) { points($0.coordinate) }
         result.cameras = onePerSpot(place(info.cameras.filter { date.timeIntervalSince($0.takenAt) < config.cameraMaximumAge }) { points($0.coordinate) })
+        let stations = Dictionary(info.weather.filter { $0.isCurrent(on: date) }.map { ($0.id, $0) }) { a, _ in a }
+        for camera in result.cameras {
+            guard let weather = camera.item.stationID.flatMap({ stations[$0] }) else { continue }
+            result.conditions[camera.id] = RoadConditions(weather: weather, heading: heading(at: camera.start), config: config)
+        }
         result.speedCameras = place(info.speedCameras) { camera in
             // The camera looks at oncoming cars, so it measures those driving the opposite way.
             points(camera.coordinate).filter { bearingDifference(heading(at: $0.lowerBound), camera.bearing + 180) <= 60 }

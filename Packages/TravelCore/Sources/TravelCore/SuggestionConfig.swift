@@ -53,11 +53,20 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var closedRoadNotice: TimeInterval = 30 * 60
     public var slipperyNotice: TimeInterval = 5 * 60
     public var slipperyRepeat: TimeInterval = 45 * 60
-    public var cameraEarliest: TimeInterval = 5 * 60
-    public var cameraLatest: TimeInterval = 60
-    public var cameraInterval: TimeInterval = 6 * 60
+    /// A picture from a road camera is shown from this far ahead until the camera is passed.
+    public var cameraDistance: Double = 1_000
+    /// Closer than this, or with less time than this before the turn margin, a picture would only flash by.
+    public var cameraMinimumDistance: Double = 150
+    public var cameraMinimumDuration: TimeInterval = 8
+    /// Pictures are fetched this long ahead, so a stretch without connection matters less.
+    public var cameraPrefetch: TimeInterval = 5 * 60
     /// A picture older than this may show another road than the one ahead.
     public var cameraMaximumAge: TimeInterval = 30 * 60
+    /// Shown with the picture when the station at the camera measures less than this, in meters.
+    public var poorVisibility: Double = 1_000
+    /// Gusts from this speed count as hard, and across the road as a side wind. Meters per second.
+    public var hardGust: Double = 15
+    /// For warnings. Pictures stay until the camera is passed.
     public var roadNoticeDuration: TimeInterval = 15
     public var speedCameraNotice: TimeInterval = 25
     public var speedCameraMinimumDistance: Double = 500

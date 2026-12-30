@@ -66,6 +66,9 @@
     "%@ omväg" : {
 
     },
+    "%lld m/s" : {
+
+    },
     "%lld stopp på vägen" : {
 
     },
@@ -124,6 +127,9 @@
     "Besvärligt väglag" : {
 
     },
+    "Bild och mätvärden: Trafikverket" : {
+
+    },
     "Bild: %@, %@, via Wikimedia Commons" : {
       "localizations" : {
         "sv" : {
@@ -140,10 +146,16 @@
     "Bilder från vägkameror" : {
 
     },
+    "byar %lld" : {
+
+    },
     "ca %@ omväg" : {
 
     },
     "Centrera" : {
+
+    },
+    "Daggpunkt" : {
 
     },
     "Det tar längre tid än vanligt. Uppkopplingen kan vara dålig." : {
@@ -242,6 +254,9 @@
     "Här" : {
 
     },
+    "Hård sidvind" : {
+
+    },
     "Hastighetsgräns %lld" : {
 
     },
@@ -273,6 +288,9 @@
 
     },
     "Inte nu" : {
+
+    },
+    "Is på vägen" : {
 
     },
     "Is- och snövägbana" : {
@@ -365,6 +383,12 @@
     "Listan är till för passagerare" : {
 
     },
+    "luft" : {
+
+    },
+    "Luftfuktighet" : {
+
+    },
     "Mat och fika" : {
 
     },
@@ -434,6 +458,9 @@
     "Räknar ut vägen" : {
 
     },
+    "Regn" : {
+
+    },
     "Rensa" : {
 
     },
@@ -467,6 +494,9 @@
     "Sevärdhet" : {
 
     },
+    "Sikt %@" : {
+
+    },
     "Skadad väg" : {
 
     },
@@ -477,6 +507,15 @@
 
     },
     "Snart: %@." : {
+
+    },
+    "Snö på vägen" : {
+
+    },
+    "Snöblandat regn" : {
+
+    },
+    "Snöfall" : {
 
     },
     "Sök bland dina kontakter" : {
@@ -521,7 +560,13 @@
     "Tillagd" : {
 
     },
+    "Underkylt regn" : {
+
+    },
     "Uppdaterat %@" : {
+
+    },
+    "Uppmätt %@" : {
 
     },
     "Upptäck" : {
@@ -585,6 +630,9 @@
 
     },
     "Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt." : {
+
+    },
+    "vind" : {
 
     },
     "Visa alla bilder från vägkameror: %lld" : {

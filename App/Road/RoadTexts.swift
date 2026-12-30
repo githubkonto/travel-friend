@@ -68,6 +68,33 @@ enum RoadTexts {
         return whole < 0 ? "−\(-whole)°" : "\(whole)°"
     }
 
+    static func speed(_ metersPerSecond: Double) -> String { String(localized: "\(Int(metersPerSecond.rounded())) m/s") }
+
+    static func title(_ remark: RoadConditions.Remark) -> String {
+        switch remark {
+        case .freezingRain: String(localized: "Underkylt regn")
+        case .poorVisibility(let meters): String(localized: "Sikt \(TravelFormat.distance(meters))")
+        case .sideWind: String(localized: "Hård sidvind")
+        case .ice: String(localized: "Is på vägen")
+        case .snowOnRoad: String(localized: "Snö på vägen")
+        case .precipitation(.rain): String(localized: "Regn")
+        case .precipitation(.freezingRain): String(localized: "Underkylt regn")
+        case .precipitation(.snow): String(localized: "Snöfall")
+        case .precipitation(.sleet): String(localized: "Snöblandat regn")
+        }
+    }
+
+    static func symbol(_ remark: RoadConditions.Remark) -> String {
+        switch remark {
+        case .freezingRain, .precipitation(.freezingRain), .precipitation(.sleet): "cloud.sleet.fill"
+        case .poorVisibility: "cloud.fog.fill"
+        case .sideWind: "wind"
+        case .ice, .snowOnRoad: "snowflake"
+        case .precipitation(.rain): "cloud.rain.fill"
+        case .precipitation(.snow): "cloud.snow.fill"
+        }
+    }
+
     static func age(_ date: Date) -> String {
         let minutes = max(0, Int(Date.now.timeIntervalSince(date) / 60))
         return minutes < 1 ? String(localized: "nyss") : String(localized: "för \(minutes) min sedan")

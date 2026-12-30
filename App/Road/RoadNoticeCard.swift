@@ -4,8 +4,11 @@ import TravelCore
 /// One piece of road information while driving. Leaves by itself.
 struct RoadNoticeCard: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.verticalSizeClass) private var height
     var notice: RoadNotice
     var position: Double
+    /// The weather at the camera, when it has a station of its own.
+    var conditions: RoadConditions?
     var dismiss: () -> Void
 
     var body: some View {
@@ -46,7 +49,7 @@ struct RoadNoticeCard: View {
     private func camera(_ camera: OnRoad<RoadCamera>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             RoadPicture(camera: camera.item)
-                .frame(height: 190)
+                .frame(height: height == .compact ? 96 : 150)
                 .overlay(alignment: .topTrailing) { close(.black.opacity(0.55), .white).padding(10) }
             HStack(alignment: .firstTextBaseline) {
                 Text(RoadTexts.distance(camera.start, from: position)).font(.system(size: 22, weight: .bold)).monospacedDigit().fixedSize()
@@ -57,6 +60,7 @@ struct RoadNoticeCard: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .accessibilityElement(children: .combine)
+            if let conditions { RoadConditionsView(conditions: conditions).padding([.horizontal, .bottom], 16) }
         }
     }
 

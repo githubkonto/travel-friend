@@ -11,10 +11,19 @@ struct TripMap: View {
     @Binding var isMoved: Bool
     var select: (PlaceCandidate) -> Void
 
+    /// Room for the trip bar and the card above it, on a phone held upright. nil without a card.
+    private var cardSpace: CGFloat? {
+        if let notice = trip.road.notice {
+            guard let conditions = trip.road.conditions(for: notice) else { return 330 }
+            return conditions.remarks.isEmpty ? 385 : 420
+        }
+        return trip.suggestion == nil ? nil : 330
+    }
+
     var body: some View {
         if let backend = trip.backend as? MapboxBackend {
             MapboxTripMap(backend: backend, places: trip.places, incidents: trip.road.overview.incidents.map(\.item).filter(\.isSerious), follows: trip.phase != .planning,
-                          hasCard: trip.suggestion != nil || trip.road.notice != nil, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
+                          cardSpace: cardSpace, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
         } else {
             #if DEBUG
             DemoMap()
@@ -33,7 +42,7 @@ private struct MapboxTripMap: UIViewRepresentable {
     var places: [PlaceCandidate]
     var incidents: [RoadIncident]
     var follows: Bool
-    var hasCard: Bool
+    var cardSpace: CGFloat?
     var isExploring: Bool
     var isOffRoute: Bool
     @Binding var isMoved: Bool
@@ -44,7 +53,7 @@ private struct MapboxTripMap: UIViewRepresentable {
         var shown: [String] = []
         var scheme: ColorScheme?
         var follows: Bool?
-        var hasCard: Bool?
+        var cardSpace: CGFloat?
         var isWide: Bool?
         var isMoved = false
         var setMoved: (Bool) -> Void = { _ in }
@@ -121,12 +130,13 @@ private struct MapboxTripMap: UIViewRepresentable {
             }
         }
         let changesMode = state.follows != follows, isWide = height == .compact
-        if changesMode || state.hasCard != hasCard || state.isWide != isWide {
+        if changesMode || state.cardSpace != cardSpace || state.isWide != isWide {
             state.follows = follows
-            state.hasCard = hasCard
+            state.cardSpace = cardSpace
+            let hasCard = cardSpace != nil
             state.isWide = isWide
             // Keeps the car clear of the banner, the trip bar and the suggestion, and routes clear of the list.
-            let bottom: CGFloat = follows ? (hasCard && !isWide ? 330 : 130) : 580
+            let bottom: CGFloat = follows ? (isWide ? 130 : cardSpace ?? 130) : 580
             view.viewportPadding = isWide ? (hasCard ? UIEdgeInsets(top: 110, left: 20, bottom: 110, right: 390) : UIEdgeInsets(top: 30, left: 400, bottom: 40, right: 40))
                 : UIEdgeInsets(top: follows ? 190 : 110, left: follows ? 20 : 40, bottom: bottom, right: follows ? 20 : 40)
             // Without a route Mapbox centres the car and ignores the padding, which puts it behind the card on a turned phone.
@@ -202,14 +212,14 @@ private struct DemoMap: View {
 
     var body: some View {
         let path = (trip.backend as! DemoBackend).path
-        let planning = trip.phase == .planning, places = trip.places
+        let planning = trip.phase == .planning, places = trip.places, hasNotice = trip.road.notice != nil
         let vehicle = trip.vehicle?.coordinate ?? path.coordinates[0]
         Canvas { context, size in
             let center = planning ? path.coordinate(at: path.length / 2) : vehicle
             let scale = planning ? 900.0 : 5_000.0
             func point(_ c: Coordinate) -> CGPoint {
                 CGPoint(x: size.width / 2 + (c.longitude - center.longitude) * scale * 0.52,
-                        y: size.height * (planning ? 0.2 : 0.55) - (c.latitude - center.latitude) * scale)
+                        y: size.height * (planning ? 0.2 : hasNotice ? 0.42 : 0.55) - (c.latitude - center.latitude) * scale)
             }
             var line = Path()
             line.addLines(path.coordinates.map(point))

@@ -81,6 +81,10 @@ final class RoadModel {
         match(nil)
     }
 
+    func conditions(for notice: RoadNotice) -> RoadConditions? {
+        if case .camera(let camera) = notice { overview.conditions[camera.id] } else { nil }
+    }
+
     func dismissNotice() {
         TripLog.write("noticeClosed", ["key": notice?.key])
         scheduler.dismiss()
@@ -206,13 +210,15 @@ final class RoadModel {
 
         var ready = overview
         prefetchPictures(moment, settings)
-        ready.cameras.removeAll { !RoadPictures.isLoaded($0.item) }
+        // A picture is of no use to someone who cannot see it. While one is shown, a newer one may still be on its way.
+        ready.cameras.removeAll { !moment.isOnScreen || (!RoadPictures.isLoaded($0.item) && RoadNotice.camera($0).key != notice?.key) }
         let shown = scheduler.update(.init(now: moment.now, position: position, pace: moment.pace, timeToTurn: moment.timeToTurn, warnings: settings.roadWarnings,
                                            picturesWhenNeeded: settings.cameraPictures == .whenNeeded, isBusy: moment.isBusy,
                                            isNoticed: moment.isOnScreen || (settings.voice && settings.spokenWarnings)), overview: ready)
         if shown != notice {
             let isNew = shown?.key != notice?.key
             if isNew {
+                if let notice { TripLog.write("noticeGone", ["key": notice.key, "m": TripLog.rounded(notice.start - position)]) }
                 TripLog.write("notice", ["key": shown?.key, "m": shown.map { TripLog.rounded($0.start - position) }, "pace": TripLog.rounded(moment.pace, 1),
                                          "turnS": moment.timeToTurn.map { TripLog.rounded($0) }])
             }
@@ -225,8 +231,8 @@ final class RoadModel {
     /// Fetches pictures ahead of time, so a card never opens with an empty frame.
     private func prefetchPictures(_ moment: Moment, _ settings: AppSettings) {
         let near = overview.cameras.filter {
-            let time = ($0.start - position) / max(moment.pace, 5)
-            return time >= config.cameraLatest && time <= config.cameraEarliest + 60
+            let distance = $0.start - position
+            return distance >= config.cameraMinimumDistance && distance <= max(config.cameraDistance, max(moment.pace, 5) * config.cameraPrefetch)
                 && (settings.cameraPictures == .always || overview.needsPicture($0, config: config))
         }.prefix(3)
         RoadPictures.prefetch(near.map(\.item))

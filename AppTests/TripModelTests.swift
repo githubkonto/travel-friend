@@ -363,6 +363,12 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         try await wait { road.notice != nil }
     }
 
+    @Test func picturesAreShownAtEveryCameraUnlessChosenOtherwise() {
+        #expect(settings.cameraPictures == .always)
+        settings.cameraPictures = .whenNeeded
+        #expect(AppSettings(store: UserDefaults(suiteName: "roadTests")!).cameraPictures == .whenNeeded)
+    }
+
     @Test func nothingIsShownRightBeforeATurn() async throws {
         await trip.plan(to: motala)
         trip.startTrip()

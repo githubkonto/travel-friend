@@ -2,6 +2,8 @@ import Foundation
 
 /// What Trafikverket's roadside stations measured most recently.
 public struct RoadWeather: Identifiable, Hashable, Sendable, Codable {
+    public enum Precipitation: String, Sendable, Codable { case rain, freezingRain = "freezing_rain", snow, sleet }
+
     public var id: String
     public var name: String
     public var coordinate: Coordinate
@@ -11,11 +13,23 @@ public struct RoadWeather: Identifiable, Hashable, Sendable, Codable {
     public var airTemperature: Double?
     public var hasIce = false
     public var hasSnow = false
-    public var isSnowing = false
+    public var precipitation: Precipitation?
+    /// Meters per second, over the last ten minutes.
+    public var wind: Double?
+    public var gust: Double?
+    /// Compass direction the wind comes from.
+    public var windDirection: Double?
+    /// Meters.
+    public var visibility: Double?
+    /// Percent.
+    public var humidity: Double?
+    public var dewpoint: Double?
+
+    public var isSnowing: Bool { precipitation == .snow || precipitation == .sleet }
 
     /// Cold or white enough that the road may be slippery.
     public func isWintry(below limit: Double) -> Bool {
-        hasIce || hasSnow || isSnowing || (roadTemperature ?? .infinity) <= limit
+        hasIce || hasSnow || isSnowing || precipitation == .freezingRain || (roadTemperature ?? .infinity) <= limit
     }
 }
 

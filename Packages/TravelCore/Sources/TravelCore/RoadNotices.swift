@@ -72,10 +72,9 @@ public struct RoadNoticeScheduler: Sendable {
     public private(set) var active: RoadNotice?
     private var shownAt: TimeInterval = 0
     private var shownIncidents: Set<String> = []
-    private var shownCameras: Set<String> = []
+    private var closedCameras: Set<String> = []
     private var lastSlippery: (time: TimeInterval, code: Int)?
     private var earlierSlippery: (time: TimeInterval, code: Int)?
-    private var lastCamera: TimeInterval?
     private let config: SuggestionConfig
 
     public init(config: SuggestionConfig = .init()) { self.config = config }
@@ -88,16 +87,20 @@ public struct RoadNoticeScheduler: Sendable {
         }
         let turnIsClose = s.timeToTurn.map { $0 < config.turnMargin } ?? false
         if let current = active {
-            let isAllowed = current.isUrgent ? s.warnings : s.pictures
-            active = s.now - shownAt < config.roadNoticeDuration && !turnIsClose && isAllowed ? current.updated(from: overview) : nil
-            if let active, active.end >= s.position { return active }
+            let stays = current.isUrgent ? s.warnings && s.now - shownAt < config.roadNoticeDuration : s.pictures && !s.isBusy
+            active = stays && !turnIsClose ? current.updated(from: overview) : nil
+            if let shown = active {
+                if shown.end < s.position { active = nil }
+                // A warning takes the place of a picture, which comes back if the camera is still ahead.
+                else if shown.isUrgent || urgent(s, overview) == nil { return shown }
+            }
             active = nil
         }
-        guard !turnIsClose, let next = next(s, overview) else { return nil }
+        guard !turnIsClose, let next = urgent(s, overview) ?? picture(s, overview) else { return nil }
         switch next {
         case .incident(let i): shownIncidents.insert(i.item.id)
         case .slippery(let stretch): earlierSlippery = lastSlippery; lastSlippery = (s.now, stretch.item.code)
-        case .camera(let c): shownCameras.insert(c.item.id); lastCamera = s.now
+        case .camera: break
         }
         active = next
         shownAt = s.now
@@ -109,32 +112,33 @@ public struct RoadNoticeScheduler: Sendable {
         switch active {
         case .incident(let i): shownIncidents.remove(i.item.id)
         case .slippery: lastSlippery = earlierSlippery
-        case .camera(let c): shownCameras.remove(c.item.id); lastCamera = nil
-        case nil: break
+        case .camera, nil: break
         }
         active = nil
     }
 
-    private func next(_ s: Situation, _ overview: RoadOverview) -> RoadNotice? {
+    private func urgent(_ s: Situation, _ overview: RoadOverview) -> RoadNotice? {
+        guard s.warnings else { return nil }
         let pace = max(s.pace, 5)
         func time(to start: Double) -> TimeInterval { (start - s.position) / pace }
-        if s.warnings {
-            let incident = overview.incidents.first {
-                $0.item.isSerious && $0.end > s.position && !shownIncidents.contains($0.item.id)
-                    && time(to: $0.start) <= ($0.item.kind == .closed ? config.closedRoadNotice : config.incidentNotice)
-            }
-            if let incident { return .incident(incident) }
-            let slippery = overview.stretches.first {
-                $0.item.isSlippery && $0.end > s.position && time(to: $0.start) <= config.slipperyNotice && isNews($0.item.code, s.now)
-            }
-            if let slippery { return .slippery(slippery) }
+        let incident = overview.incidents.first {
+            $0.item.isSerious && $0.end > s.position && !shownIncidents.contains($0.item.id)
+                && time(to: $0.start) <= ($0.item.kind == .closed ? config.closedRoadNotice : config.incidentNotice)
         }
-        guard s.pictures, !s.isBusy, s.now - (lastCamera ?? -.infinity) >= config.cameraInterval else { return nil }
-        // Leave room for the whole display time, so a picture never has to vanish into a turn.
-        if let turn = s.timeToTurn, turn < config.turnMargin + config.roadNoticeDuration { return nil }
-        let window = config.cameraLatest...config.cameraEarliest
+        if let incident { return .incident(incident) }
+        let slippery = overview.stretches.first {
+            $0.item.isSlippery && $0.end > s.position && time(to: $0.start) <= config.slipperyNotice && isNews($0.item.code, s.now)
+        }
+        return slippery.map(RoadNotice.slippery)
+    }
+
+    /// The camera the car is about to pass.
+    private func picture(_ s: Situation, _ overview: RoadOverview) -> RoadNotice? {
+        guard s.pictures, !s.isBusy else { return nil }
+        if let turn = s.timeToTurn, turn < config.turnMargin + config.cameraMinimumDuration { return nil }
+        let window = config.cameraMinimumDistance...config.cameraDistance
         let camera = overview.cameras.first {
-            window.contains(time(to: $0.start)) && !shownCameras.contains($0.item.id)
+            window.contains($0.start - s.position) && !closedCameras.contains($0.item.id)
                 && (!s.picturesWhenNeeded || overview.needsPicture($0, config: config))
         }
         return camera.map(RoadNotice.camera)
@@ -145,7 +149,11 @@ public struct RoadNoticeScheduler: Sendable {
         return code > lastSlippery.code || now - lastSlippery.time >= config.slipperyRepeat
     }
 
-    public mutating func dismiss() { active = nil }
+    /// The driver closed the notice. It does not come back.
+    public mutating func dismiss() {
+        if case .camera(let c) = active { closedCameras.insert(c.item.id) }
+        active = nil
+    }
 
     public mutating func reset() { self = RoadNoticeScheduler(config: config) }
 }

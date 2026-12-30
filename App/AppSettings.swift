@@ -43,7 +43,7 @@ final class AppSettings {
         roadWarnings = store.isOn("roadWarnings")
         speedCameraWarnings = store.isOn("speedCameraWarnings")
         spokenWarnings = store.isOn("spokenWarnings")
-        cameraPictures = store.string(forKey: "cameraPictures").flatMap(CameraPictures.init) ?? .whenNeeded
+        cameraPictures = store.string(forKey: "cameraPictures").flatMap(CameraPictures.init) ?? .always
     }
 }
 

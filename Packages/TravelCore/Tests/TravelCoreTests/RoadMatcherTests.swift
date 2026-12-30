@@ -84,6 +84,16 @@ struct RoadMatcherTests {
         #expect(o.speedCameras.count == 1 && abs(o.speedCameras[0].start - 33_358) < 100)
     }
 
+    @Test func onlyACameraWithItsOwnStationHasConditions() throws {
+        let o = overview {
+            $0.cameras = [camera("with", 58.2), camera("without", 58.4), camera("stale", 58.6)]
+            $0.cameras[0].group = "SE_STA_VVIS7"; $0.cameras[2].group = "SE_STA_VVIS8"
+            $0.weather = [station("7", 58.2, -2, longitude: 15.01), station("near", 58.4, 3), station("8", 58.6, 1, age: 9_000)]
+        }
+        #expect(o.cameras.count == 3 && o.conditions.count == 1)
+        #expect(o.conditions[o.cameras[0].id]?.weather.roadTemperature == -2)
+    }
+
     @Test func oneCameraPerSpotLookingAhead() {
         let o = overview { $0.cameras = [camera("back", 58.3, direction: 180), camera("ahead", 58.3, direction: 5), camera("unknown", 58.3), camera("old", 58.5, age: 3_600)] }
         #expect(o.cameras.map(\.item.id) == ["ahead"])
@@ -121,6 +131,35 @@ struct RoadMatcherTests {
         // On an unknown road: a short look straight ahead.
         let small = try #require(info.roadAhead(of: Coordinate(latitude: 58.05, longitude: 15.1), course: 90, speed: 20))
         #expect(abs(small.length - 1_500) < 10 && small.coordinates.last!.longitude > 15.1)
+    }
+}
+
+struct RoadConditionsTests {
+    private func conditions(heading: Double = 0, _ change: (inout RoadWeather) -> Void) -> RoadConditions {
+        var weather = station("s", 58, 5)
+        change(&weather)
+        return RoadConditions(weather: weather, heading: heading)
+    }
+
+    @Test func ordinaryWeatherNeedsNoRemark() {
+        let c = conditions { $0.visibility = 20_000; $0.wind = 3; $0.gust = 6; $0.windDirection = 90 }
+        #expect(c.remarks.isEmpty && !c.isHardWind && !c.isColdRoad)
+        #expect(conditions { _ in }.remarks.isEmpty)
+    }
+
+    @Test func hardWindIsASideWindOnlyAcrossTheRoad() {
+        let west: (inout RoadWeather) -> Void = { $0.gust = 18; $0.windDirection = 270 }
+        #expect(conditions(heading: 0, west).remarks == [.sideWind])
+        #expect(conditions(heading: 180, west).remarks == [.sideWind])
+        let ahead = conditions(heading: 270, west)
+        #expect(ahead.remarks.isEmpty && ahead.isHardWind)
+        #expect(conditions(heading: 315, west).remarks.isEmpty, "only 13 m/s of it is across the road")
+    }
+
+    @Test func theMostImportantComesFirst() {
+        let c = conditions { $0.roadTemperature = 1; $0.visibility = 400; $0.hasIce = true; $0.precipitation = .freezingRain }
+        #expect(c.remarks == [.freezingRain, .poorVisibility(meters: 400), .ice] && c.isColdRoad)
+        #expect(conditions { $0.visibility = 1_000; $0.precipitation = .snow }.remarks == [.precipitation(.snow)])
     }
 }
 
@@ -163,17 +202,12 @@ struct RoadNoticeTests {
         #expect(s.update(at(310, 6_200), overview: o) == nil)
     }
 
-    @Test func aHiddenSlipperyRoadAndPictureComeBack() {
+    @Test func aHiddenSlipperyRoadComesBack() {
         var o = RoadOverview(); o.stretches = [on(stretch("a", [], code: 3), 0, 20_000)]
         var s = RoadNoticeScheduler()
         #expect(s.update(at(0, 100), overview: o) != nil)
         s.update(at(2, 140, noticed: false), overview: o)
         #expect(s.update(at(60, 1_300), overview: o) == .slippery(o.stretches[0]))
-        o = RoadOverview(); o.cameras = [on(camera("a", 58), 4_000)]
-        s.reset()
-        #expect(s.update(at(0, 0), overview: o) != nil)
-        s.update(at(2, 40, noticed: false), overview: o)
-        #expect(s.update(at(30, 600), overview: o) == .camera(o.cameras[0]))
     }
 
     @Test func aClosedRoadIsToldEarlierAndMinorWorkNever() {
@@ -201,19 +235,75 @@ struct RoadNoticeTests {
         #expect(s.update(at(900, 18_000), overview: o) == nil)
     }
 
-    @Test func picturesFollowTheSettingAndTheirInterval() {
-        var o = RoadOverview(); o.cameras = [on(camera("a", 58), 4_000), on(camera("b", 58), 8_000), on(camera("c", 58), 12_000)]
+    private func cameras(_ starts: Double...) -> RoadOverview {
+        var o = RoadOverview()
+        o.cameras = starts.enumerated().map { on(camera("\($0)", 58), $1) }
+        return o
+    }
+
+    @Test func aPictureIsShownFromOneKilometerUntilTheCameraIsPassed() {
+        let o = cameras(5_000)
         var s = RoadNoticeScheduler()
-        #expect(s.update(at(0, 0, whenNeeded: true), overview: o) == nil)
-        #expect(s.update(at(0, 0, pictures: false), overview: o) == nil)
-        #expect(s.update(at(0, 0, busy: true), overview: o) == nil)
-        #expect(s.update(at(0, 0, turn: 30), overview: o) == nil)
-        #expect(s.update(at(0, 0), overview: o) == .camera(o.cameras[0]))
-        #expect(s.update(at(200, 4_000), overview: o) == nil)
-        #expect(s.update(at(400, 8_000), overview: o) == .camera(o.cameras[2]))
-        o.weather = [on(station("w", 58, -3), 4_000)]
+        #expect(s.update(at(0, 3_990), overview: o) == nil)
+        for second in 0...50 { #expect(s.update(at(1 + Double(second), 4_000 + Double(second) * 20), overview: o) == .camera(o.cameras[0])) }
+        #expect(s.update(at(52, 5_020), overview: o) == nil)
+        #expect(s.update(at(53, 5_040), overview: o) == nil)
+    }
+
+    @Test func camerasCloseTogetherFollowEachOther() {
+        let o = cameras(5_000, 5_600)
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 4_700), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(15, 5_000), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(16, 5_020), overview: o) == .camera(o.cameras[1]))
+    }
+
+    @Test func aPictureGivesWayToATurnAndComesBack() {
+        let o = cameras(5_000)
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 4_050, turn: 27), overview: o) == nil, "it would only flash by")
+        #expect(s.update(at(0, 4_050, turn: 40), overview: o) != nil)
+        #expect(s.update(at(20, 4_450, turn: 20), overview: o) != nil)
+        #expect(s.update(at(21, 4_470, turn: 19), overview: o) == nil)
+        #expect(s.update(at(40, 4_800, turn: 200), overview: o) == .camera(o.cameras[0]))
+        // With the camera almost beside the car there is no point.
         s.reset()
-        #expect(s.update(at(0, 0, whenNeeded: true), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(0, 4_900), overview: o) == nil)
+    }
+
+    @Test func aPictureGivesWayToAWarningAndComesBack() {
+        var o = cameras(5_000)
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 4_000), overview: o) == .camera(o.cameras[0]))
+        o.incidents = [on(incident("a", []), 9_000)]
+        #expect(s.update(at(5, 4_100), overview: o) == .incident(o.incidents[0]))
+        #expect(s.update(at(19, 4_380), overview: o) == .incident(o.incidents[0]))
+        #expect(s.update(at(20, 4_400), overview: o) == .camera(o.cameras[0]))
+    }
+
+    @Test func aPictureGivesWayToASuggestion() {
+        let o = cameras(5_000)
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 4_000, busy: true), overview: o) == nil)
+        #expect(s.update(at(20, 4_400), overview: o) == .camera(o.cameras[0]))
+    }
+
+    @Test func aClosedPictureStaysClosed() {
+        let o = cameras(5_000, 5_600)
+        var s = RoadNoticeScheduler()
+        s.update(at(0, 4_100), overview: o)
+        s.dismiss()
+        #expect(s.update(at(1, 4_120), overview: o) == nil)
+        #expect(s.update(at(26, 4_620), overview: o) == .camera(o.cameras[1]), "the next camera is another one")
+    }
+
+    @Test func picturesFollowTheSetting() {
+        var o = cameras(5_000)
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 4_500, pictures: false), overview: o) == nil)
+        #expect(s.update(at(0, 4_500, whenNeeded: true), overview: o) == nil)
+        o.weather = [on(station("w", 58, -3), 4_000)]
+        #expect(s.update(at(0, 4_500, whenNeeded: true), overview: o) == .camera(o.cameras[0]))
     }
 
     @Test func anOpenNoticeFollowsNewDistancesAndLeavesWhenItIsOver() {

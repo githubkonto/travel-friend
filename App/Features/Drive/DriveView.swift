@@ -133,7 +133,8 @@ struct DriveView: View {
 
     @ViewBuilder private var card: some View {
         if let notice = trip.road.notice {
-            RoadNoticeCard(notice: notice, position: trip.road.position) { trip.road.dismissNotice() }
+            RoadNoticeCard(notice: notice, position: trip.road.position, conditions: trip.road.conditions(for: notice)) { trip.road.dismissNotice() }
+                .id(notice.key)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if let suggestion = trip.suggestion {
             SuggestionCard(candidate: suggestion, acceptTitle: trip.phase == .exploring ? "Kör hit" : "Lägg till stopp",

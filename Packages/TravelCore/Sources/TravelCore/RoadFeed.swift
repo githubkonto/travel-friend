@@ -48,7 +48,9 @@ public enum RoadFeed: String, CaseIterable, Sendable {
         switch self {
         case .weather:
             ("WeatherMeasurepoint", "2.1", "", "", ["Id", "Name", "Geometry.WGS84", "Observation.Sample", "Observation.Weather", "Observation.Surface",
-                                                   "Observation.Air.Temperature"])
+                                                   "Observation.Air.Temperature", "Observation.Air.RelativeHumidity.Value", "Observation.Air.Dewpoint.Value",
+                                                   "Observation.Air.VisibleDistance.Value", "Observation.Wind.Direction.Value",
+                                                   "Observation.Aggregated10minutes.Wind.SpeedAverage.Value", "Observation.Aggregated10minutes.Wind.SpeedMax.Value"])
         case .incidents:
             // "Suspended" is roadwork that is paused, often for years. It is not on the road now.
             ("Situation", "1.6", "road.trafficinfo",
@@ -77,9 +79,12 @@ public enum RoadFeed: String, CaseIterable, Sendable {
         struct Item: Decodable {
             struct Reading: Decodable { var Value: Double? }
             struct Surface: Decodable { var Temperature: Reading?; var Ice: Bool?; var Snow: Bool? }
-            struct Air: Decodable { var Temperature: Reading? }
+            struct Air: Decodable { var Temperature: Reading?; var RelativeHumidity: Reading?; var Dewpoint: Reading?; var VisibleDistance: Reading? }
+            struct Wind: Decodable { var Direction: Reading? }
+            struct WindSpeed: Decodable { var SpeedAverage: Reading?; var SpeedMax: Reading? }
+            struct Recent: Decodable { var Wind: WindSpeed? }
             struct Weather: Decodable { var Precipitation: String? }
-            struct Observation: Decodable { var Sample: String; var Surface: Surface?; var Air: Air?; var Weather: Weather? }
+            struct Observation: Decodable { var Sample: String; var Surface: Surface?; var Air: Air?; var Weather: Weather?; var Wind: [Wind]?; var Aggregated10minutes: Recent? }
             var Id: String; var Name: String?; var Geometry: Shape; var Observation: Observation
         }
         return try items(Item.self, "WeatherMeasurepoint", in: data).compactMap { item in
@@ -88,7 +93,10 @@ public enum RoadFeed: String, CaseIterable, Sendable {
             return RoadWeather(id: item.Id, name: item.Name ?? "", coordinate: point, measuredAt: time,
                                roadTemperature: o.Surface?.Temperature?.Value, airTemperature: o.Air?.Temperature?.Value,
                                hasIce: o.Surface?.Ice ?? false, hasSnow: o.Surface?.Snow ?? false,
-                               isSnowing: ["snow", "sleet"].contains(o.Weather?.Precipitation))
+                               precipitation: o.Weather?.Precipitation.flatMap(RoadWeather.Precipitation.init),
+                               wind: o.Aggregated10minutes?.Wind?.SpeedAverage?.Value, gust: o.Aggregated10minutes?.Wind?.SpeedMax?.Value,
+                               windDirection: o.Wind?.first?.Direction?.Value, visibility: o.Air?.VisibleDistance?.Value,
+                               humidity: o.Air?.RelativeHumidity?.Value, dewpoint: o.Air?.Dewpoint?.Value)
         }
     }
 
