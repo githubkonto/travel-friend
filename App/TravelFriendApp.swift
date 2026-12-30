@@ -28,7 +28,16 @@ struct TravelFriendApp: App {
         if MapboxBackend.hasToken { backend = MapboxBackend() }
         #endif
         let road = RoadModel(source: roadSource)
-        _trip = State(initialValue: backend.map { TripModel(backend: $0, settings: settings, database: database, road: road) })
+        let trip = backend.map { TripModel(backend: $0, settings: settings, database: database, road: road) }
+        _trip = State(initialValue: trip)
+        #if DEBUG
+        // `-clock 12:30` tells which places are open at that time today.
+        let parts = (UserDefaults.standard.string(forKey: "clock") ?? "").split(separator: ":").compactMap { Int($0) }
+        if parts.count == 2, let set = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: .now) {
+            let offset = set.timeIntervalSinceNow
+            trip?.clock = { .now.addingTimeInterval(offset) }
+        }
+        #endif
     }
 
     #if DEBUG

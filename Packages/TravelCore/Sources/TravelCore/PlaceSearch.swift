@@ -6,6 +6,16 @@ public func estimatedDetour(offset: Double) -> TimeInterval {
     return 2 * offset * roadFactor / metersPerSecond
 }
 
+private extension PlaceCandidate {
+    /// Food is only worth a stop when it is open on arrival.
+    func withOpening(now: Date) -> PlaceCandidate {
+        guard place.category == .food, let hours = place.openingHours else { return self }
+        var candidate = self
+        candidate.opening = OpeningHours(hours).state(at: now.addingTimeInterval(timeAhead + detour / 2), margin: SuggestionConfig().minimumOpenTime)
+        return candidate
+    }
+}
+
 /// Places along a planned route.
 public struct CorridorSearch: Sendable {
     private let store: PlaceStore
@@ -17,7 +27,8 @@ public struct CorridorSearch: Sendable {
     ///   - width: Largest straight-line distance from the route, in meters.
     public func candidates(along route: RoutePath, from: Double = 0, lookahead: Double? = nil, width: Double = 10_000,
                            minimumScore: Double = 0,
-                           categories: Set<PlaceCategory> = Set(PlaceCategory.allCases)) throws -> [PlaceCandidate] {
+                           categories: Set<PlaceCategory> = Set(PlaceCategory.allCases), fastFood: Bool = false,
+                           now: Date = .now) throws -> [PlaceCandidate] {
         let end = lookahead.map { from + $0 } ?? .infinity
         let speed = route.duration > 0 ? route.length / route.duration : 80 / 3.6
         var best: [Int64: (place: Place, projection: RoutePath.Projection)] = [:]
@@ -30,7 +41,7 @@ public struct CorridorSearch: Sendable {
             guard !segments.isEmpty else { continue }
 
             let box = BoundingBox(containing: route.coordinates[segments.lowerBound...segments.upperBound], margin: width)
-            for place in try store.places(in: box, minimumScore: minimumScore, categories: categories) {
+            for place in try store.places(in: box, minimumScore: minimumScore, categories: categories, fastFood: fastFood) {
                 let projection = route.project(place.coordinate, segments: segments)
                 guard projection.offset <= width, projection.distanceAlong >= from, projection.distanceAlong <= end else { continue }
                 if let known = best[place.id], known.projection.offset <= projection.offset { continue }
@@ -40,7 +51,7 @@ public struct CorridorSearch: Sendable {
         return best.values.map { place, projection in
             let ahead = projection.distanceAlong - from
             return PlaceCandidate(place: place, distanceAhead: ahead, offset: projection.offset,
-                                  timeAhead: ahead / speed, detour: estimatedDetour(offset: projection.offset))
+                                  timeAhead: ahead / speed, detour: estimatedDetour(offset: projection.offset)).withOpening(now: now)
         }
         .sorted { ($0.distanceAhead, $0.id) < ($1.distanceAhead, $1.id) }
     }
@@ -54,10 +65,11 @@ public struct AheadSearch: Sendable {
     /// - Parameter speed: Meters per second. Decides how far ahead to look.
     public func candidates(from position: Coordinate, course: Double, speed: Double, halfAngle: Double = 40,
                            minimumScore: Double = 0,
-                           categories: Set<PlaceCategory> = Set(PlaceCategory.allCases)) throws -> [PlaceCandidate] {
+                           categories: Set<PlaceCategory> = Set(PlaceCategory.allCases), fastFood: Bool = false,
+                           now: Date = .now) throws -> [PlaceCandidate] {
         let effectiveSpeed = max(speed, 30 / 3.6)
         let radius = min(max(effectiveSpeed * 8 * 60, 5_000), 20_000)
-        return try store.places(in: BoundingBox(around: position, radius: radius), minimumScore: minimumScore, categories: categories)
+        return try store.places(in: BoundingBox(around: position, radius: radius), minimumScore: minimumScore, categories: categories, fastFood: fastFood)
             .compactMap { place -> PlaceCandidate? in
                 let distance = position.distance(to: place.coordinate)
                 let angle = bearingDifference(course, position.bearing(to: place.coordinate))
@@ -65,7 +77,7 @@ public struct AheadSearch: Sendable {
                 let ahead = distance * cos(angle * .pi / 180)
                 let offset = distance * sin(angle * .pi / 180)
                 return PlaceCandidate(place: place, distanceAhead: ahead, offset: offset,
-                                      timeAhead: ahead / effectiveSpeed, detour: estimatedDetour(offset: offset))
+                                      timeAhead: ahead / effectiveSpeed, detour: estimatedDetour(offset: offset)).withOpening(now: now)
             }
             .sorted { ($0.distanceAhead, $0.id) < ($1.distanceAhead, $1.id) }
     }

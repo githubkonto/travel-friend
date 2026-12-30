@@ -214,6 +214,7 @@ struct PlaceRow: View {
                 Text(candidate.place.name).font(.headline).lineLimit(2)
                 Text(PlaceKindStyle(candidate.place).title).font(.subheadline).foregroundStyle(.secondary)
                 Text("\(TravelFormat.distance(candidate.distanceAhead)) fram").font(.subheadline.weight(.medium)).monospacedDigit()
+                OpeningText(candidate: candidate).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer(minLength: 0)
         }

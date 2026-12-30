@@ -34,6 +34,8 @@ final class TripModel {
     let road: RoadModel
     /// Replaced in tests.
     @ObservationIgnored var isOnScreen = { UIApplication.shared.applicationState != .background }
+    /// The time that decides which places are open.
+    @ObservationIgnored var clock: @Sendable () -> Date = { .now }
     @ObservationIgnored private let speech = SpeechService()
     @ObservationIgnored private let store: PlaceStore?
     @ObservationIgnored private var scheduler = SuggestionScheduler()
@@ -155,13 +157,13 @@ final class TripModel {
     private func findPlacesForPlan() {
         planSearch?.cancel()
         guard let store, routes.indices.contains(selectedRoute) else { return }
-        let route = routes[selectedRoute], categories = settings.categories, ranker = SuggestionRanker(config: config)
+        let route = routes[selectedRoute], categories = settings.categories, fastFood = settings.fastFood, start = clock(), ranker = SuggestionRanker(config: config)
         path = route.path
         road.show(route.path)
         places = []
         planSearch = Task {
             let best = await Task.detached(priority: .userInitiated) {
-                let found = try? CorridorSearch(store: store).candidates(along: route.path, from: ranker.config.skippedAtStart, minimumScore: ranker.config.minimumListScore, categories: categories)
+                let found = try? CorridorSearch(store: store).candidates(along: route.path, from: ranker.config.skippedAtStart, minimumScore: ranker.config.minimumListScore, categories: categories, fastFood: fastFood, now: start)
                 return ranker.top(20, of: found ?? []).map { candidate in
                     var candidate = candidate
                     candidate.distanceAhead += ranker.config.skippedAtStart
@@ -369,24 +371,27 @@ final class TripModel {
 
     private func refreshCandidates() async {
         guard let store, let vehicle else { return }
-        let current = trip, categories = settings.categories, minimum = config.minimumListScore
+        let current = trip, categories = settings.categories, fastFood = settings.fastFood, time = clock(), minimum = config.minimumListScore
         let added = Set(stops.compactMap(\.placeID))
         let route = phase == .driving ? path : nil, traveled = guidance?.distanceTraveled ?? 0
         let found = await Task.detached(priority: .utility) { () -> [PlaceCandidate] in
             if let route {
                 return (try? CorridorSearch(store: store).candidates(along: route, from: traveled, lookahead: max(vehicle.speed, 14) * 900,
-                                                                     width: 8_000, minimumScore: minimum, categories: categories)) ?? []
+                                                                     width: 8_000, minimumScore: minimum, categories: categories, fastFood: fastFood, now: time)) ?? []
             }
             guard let course = vehicle.course else { return [] }
             return (try? AheadSearch(store: store).candidates(from: vehicle.coordinate, course: course, speed: vehicle.speed,
-                                                              minimumScore: minimum, categories: categories)) ?? []
+                                                              minimumScore: minimum, categories: categories, fastFood: fastFood, now: time)) ?? []
         }.value
         guard current == trip, !Task.isCancelled else { return }
         candidates = found.filter { !added.contains($0.id) }.map(withConfirmedDetour)
-        places = SuggestionRanker(config: config).top(12, of: candidates)
-        let upcoming = SuggestionRanker(config: config).top(3, of: candidates.filter {
+        let ranker = SuggestionRanker(config: config)
+        places = ranker.top(12, of: candidates)
+        // The list shows more food than is suggested while driving.
+        candidates = ranker.withoutOutshoneFood(candidates)
+        let upcoming = ranker.top(3, of: candidates.filter {
             $0.timeAhead <= config.earliestNotice + 120 && $0.timeAhead >= config.latestNotice
-                && $0.detour <= config.maximumLiveDetour && $0.place.score >= config.minimumLiveScore
+                && ranker.isWorthwhileLive($0)
         })
         Task(priority: .utility) { await PictureLoader.prefetch(upcoming.map(\.place)) }
         guard confirming == nil, phase == .driving else { return }
@@ -448,7 +453,8 @@ final class TripModel {
         suggestion = shown
         guard let shown else { return }
         TripLog.write("suggested", ["id": shown.id, "name": shown.place.name, "m": TripLog.rounded(shown.distanceAhead), "s": TripLog.rounded(shown.timeAhead),
-                                    "detourS": TripLog.rounded(shown.detour), "exact": shown.detourIsExact, "turnS": timeToTurn.map { TripLog.rounded($0) }])
+                                    "detourS": TripLog.rounded(shown.detour), "exact": shown.detourIsExact, "kind": shown.place.kind,
+                                    "open": shown.place.category == .food ? (shown.opening.isOpen ? "yes" : "unknown") : nil, "turnS": timeToTurn.map { TripLog.rounded($0) }])
         if settings.spokenSuggestions, settings.voice {
             speech.saySuggestion(String(localized: "Snart: \(shown.place.name)."))
         }

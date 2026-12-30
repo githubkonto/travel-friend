@@ -16,6 +16,22 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var crowdingDistance: Double = 8_000
     public var crowdingPenalty = 0.15
 
+    // Food
+    /// Added to the score when a food place is open on arrival.
+    public var openBonus = 0.25
+    /// Added to the score of food right at the road. Falls to nothing at `foodReach`, in meters from the road.
+    public var roadsideBonus = 0.12
+    public var foodReach: Double = 2_000
+    /// A place that closes sooner than this after arrival counts as closed.
+    public var minimumOpenTime: TimeInterval = 30 * 60
+    /// While driving. Few want to drive far for a coffee.
+    public var maximumFoodDetour: TimeInterval = 6 * 60
+    /// At most one food suggestion while driving per this distance, and one in the lists per the shorter one.
+    public var foodSpacing: Double = 15_000
+    public var foodListSpacing: Double = 5_000
+    /// While driving, a food place is passed over when one this much better comes within `foodSpacing`.
+    public var foodAdvantage = 0.05
+
     // Live timing
     public var minimumLiveScore = 0.4
     /// Shorter than before a trip: changing plans on the road should be easy.

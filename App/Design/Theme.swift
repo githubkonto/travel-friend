@@ -17,6 +17,9 @@ enum Theme {
     static func surface(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.10, green: 0.12, blue: 0.15) : .white
     }
+    /// The opening hours of a place that is open on arrival.
+    static let open = Color(red: 0.10, green: 0.44, blue: 0.30), openAtNight = Color(red: 0.45, green: 0.82, blue: 0.62)
+
     /// The line for the whole trip, and the part of it that is driven.
     static func track(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.27, green: 0.31, blue: 0.36) : Color(red: 0.85, green: 0.87, blue: 0.90)
@@ -85,6 +88,7 @@ struct PlaceKindStyle {
         case "cafe": (title, symbol) = ("Kafé", "cup.and.saucer.fill")
         case "ice_cream": (title, symbol) = ("Glass", "birthday.cake.fill")
         case "restaurant": (title, symbol) = ("Restaurang", "fork.knife")
+        case "fast_food": (title, symbol) = ("Snabbmat", "takeoutbag.and.cup.and.straw.fill")
         case "zoo": (title, symbol) = ("Djurpark", "pawprint.fill")
         case "theme_park": (title, symbol) = ("Nöjespark", "ticket.fill")
         case "aquarium": (title, symbol) = ("Akvarium", "fish.fill")

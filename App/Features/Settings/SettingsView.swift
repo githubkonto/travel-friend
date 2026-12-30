@@ -35,13 +35,16 @@ struct SettingsView: View {
                 } header: { Text("Läget på vägen") } footer: {
                     Text("Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt.")
                 }
-                Section("Visa platser inom") {
+                Section {
                     ForEach(PlaceCategory.allCases) { category in
                         Toggle(isOn: Binding(get: { settings.categories.contains(category) },
                                              set: { if $0 { settings.categories.insert(category) } else { settings.categories.remove(category) } })) {
                             Text(category.title)
                         }
                     }
+                    Toggle("Ta med snabbmat", isOn: $settings.fastFood).disabled(!settings.categories.contains(.food))
+                } header: { Text("Visa platser inom") } footer: {
+                    Text("Snabbmat är pizzerior, grillar, sushi och liknande. Hamburgerkedjor och vägkrogar visas alltid när mat är valt.")
                 }
                 Section {
                     LabeledContent("Sök bland kontakter") {

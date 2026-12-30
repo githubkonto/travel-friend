@@ -116,6 +116,22 @@ private final class FakeBackend: NavigationBackend {
         #expect(backend.updatedStops.last?.map(\.name) == [name, "Motala"])
     }
 
+    @Test func onlyFoodThatIsOpenOnArrivalIsListed() async throws {
+        trip.settings.categories = [.food]
+        // A Wednesday in October, at noon and at night.
+        let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: 12))!
+        trip.clock = { noon }
+        await trip.plan(to: motala)
+        try await wait { trip.places.contains(where: \.opening.isOpen) }
+        let unwanted = trip.places.filter { $0.place.category != .food || $0.opening == .closed || $0.place.isFastFood }
+        #expect(unwanted.isEmpty)
+        trip.clock = { noon.addingTimeInterval(15 * 3_600) }
+        await trip.plan(to: motala)
+        try await Task.sleep(for: .seconds(1))
+        let open = trip.places.filter(\.opening.isOpen)
+        #expect(open.isEmpty)
+    }
+
     @Test func drivenDistanceSurvivesANewRoute() async throws {
         await trip.plan(to: motala)
         trip.startTrip()

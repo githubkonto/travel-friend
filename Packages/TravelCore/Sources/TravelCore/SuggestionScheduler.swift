@@ -12,6 +12,8 @@ public struct SuggestionScheduler: Sendable {
     /// Came up while nobody could see them.
     private var waiting: Set<Int64> = []
     private var lastEnded: TimeInterval?
+    /// Where the latest food suggestion was.
+    private var lastFood: Coordinate?
     private let ranker: SuggestionRanker
     private var config: SuggestionConfig { ranker.config }
 
@@ -45,6 +47,7 @@ public struct SuggestionScheduler: Sendable {
             .max { (ranker.value(of: $0), $1.id) < (ranker.value(of: $1), $0.id) }
         guard let next else { return nil }
         shownIDs.insert(next.id)
+        if next.place.category == .food { lastFood = next.place.coordinate }
         active = Active(candidate: next, shownAt: now)
         return next
     }
@@ -52,8 +55,13 @@ public struct SuggestionScheduler: Sendable {
     private func isSuitable(_ candidate: PlaceCandidate) -> Bool {
         candidate.timeAhead >= (waiting.contains(candidate.id) ? config.latestWaitingNotice : config.latestNotice)
             && candidate.timeAhead <= config.earliestNotice
-            && candidate.detour <= config.maximumLiveDetour && candidate.place.score >= config.minimumLiveScore
-            && !shownIDs.contains(candidate.id)
+            && ranker.isWorthwhileLive(candidate)
+            && !shownIDs.contains(candidate.id) && !isTooMuchFood(candidate)
+    }
+
+    private func isTooMuchFood(_ candidate: PlaceCandidate) -> Bool {
+        guard candidate.place.category == .food, let lastFood else { return false }
+        return candidate.place.coordinate.distance(to: lastFood) < config.foodSpacing
     }
 
     /// The driver answered, by adding the stop or tapping "Inte nu".
@@ -66,6 +74,7 @@ public struct SuggestionScheduler: Sendable {
     public mutating func reset() {
         active = nil
         lastEnded = nil
+        lastFood = nil
         shownIDs = []
         waiting = []
     }

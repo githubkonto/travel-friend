@@ -21,15 +21,18 @@ public struct Place: Identifiable, Hashable, Sendable {
     public var wikipediaTitle: String?
     public var website: String?
     public var openingHours: String?
+    /// Pizzerias, grills, sushi and the like. Only suggested when the user wants it.
+    public var isFastFood: Bool
 
     public init(id: Int64, name: String, category: PlaceCategory, kind: String, coordinate: Coordinate,
                 score: Double, summary: String? = nil, imageFile: String? = nil, imageAuthor: String? = nil,
                 imageLicense: String? = nil, wikipediaTitle: String? = nil, website: String? = nil,
-                openingHours: String? = nil) {
+                openingHours: String? = nil, isFastFood: Bool = false) {
         self.id = id; self.name = name; self.category = category; self.kind = kind
         self.coordinate = coordinate; self.score = score; self.summary = summary
         self.imageFile = imageFile; self.imageAuthor = imageAuthor; self.imageLicense = imageLicense
         self.wikipediaTitle = wikipediaTitle; self.website = website; self.openingHours = openingHours
+        self.isFastFood = isFastFood
     }
 }
 
@@ -45,12 +48,15 @@ public struct PlaceCandidate: Identifiable, Hashable, Sendable {
     public var detour: TimeInterval
     /// False until the routing service has confirmed the detour. Show "ca".
     public var detourIsExact: Bool
+    /// Whether it is open on arrival. Only worked out for food.
+    public var opening = Opening.unknown
 
     public var id: Int64 { place.id }
 
     public init(place: Place, distanceAhead: Double, offset: Double, timeAhead: TimeInterval,
-                detour: TimeInterval, detourIsExact: Bool = false) {
+                detour: TimeInterval, detourIsExact: Bool = false, opening: Opening = .unknown) {
         self.place = place; self.distanceAhead = distanceAhead; self.offset = offset
         self.timeAhead = timeAhead; self.detour = detour; self.detourIsExact = detourIsExact
+        self.opening = opening
     }
 }

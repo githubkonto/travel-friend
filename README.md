@@ -33,7 +33,7 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 Launch arguments in debug builds: `-demo` runs a scripted drive without Mapbox, with `-screen plan|detail|drive|explore`,
 `-pace <times faster>`, `-demoSpeed <km/h>` (the limit is 80) and `-landscape YES`. `-simulateFrom <lat,lon>` uses Mapbox with a simulated car, with `-goal <lat,lon>`
 and `-goalName <name>` for the destination. `-deadZone <from,to>` takes away the connection between those seconds of a trip, or from the start of the app when `<from>` is 0.
-`-roadOffline YES` makes the road information of the demo unreachable.
+`-clock <12:30>` decides which places are open. `-roadOffline YES` makes the road information of the demo unreachable.
 
 Preview suggestions along a rough route:
 

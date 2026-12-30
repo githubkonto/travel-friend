@@ -34,7 +34,7 @@ TAG_FILTERS = """
 nwr/tourism=attraction,museum,viewpoint,zoo,theme_park,gallery,aquarium nwr/historic nwr/heritage
 nwr/man_made=lighthouse,windmill,watermill nwr/waterway=waterfall nwr/natural=cave_entrance,beach,arch
 nwr/leisure=nature_reserve,water_park,playground,bathing_place,adventure_park,swimming_area,miniature_golf
-wr/boundary=national_park nwr/amenity=cafe,restaurant,ice_cream,place_of_worship nwr/shop=farm
+wr/boundary=national_park nwr/amenity=cafe,restaurant,ice_cream,fast_food,place_of_worship nwr/shop=farm
 """.split()
 
 # tag -> (category, kind, base score). The first match wins, so the most specific come first.
@@ -53,8 +53,9 @@ KINDS = [
     ("waterway=waterfall", "nature", "waterfall", .42), ("natural=cave_entrance", "nature", "cave", .36),
     ("natural=arch", "nature", "rock_formation", .36), ("tourism=viewpoint", "nature", "viewpoint", .42),
     ("amenity=place_of_worship", "culture", "church", .20), ("historic=church", "culture", "church", .24),
-    ("shop=farm", "food", "farm_shop", .42), ("amenity=cafe", "food", "cafe", .28),
-    ("amenity=ice_cream", "food", "ice_cream", .32), ("amenity=restaurant", "food", "restaurant", .18),
+    ("shop=farm", "food", "farm_shop", .30), ("amenity=cafe", "food", "cafe", .25),
+    ("amenity=ice_cream", "food", "ice_cream", .15), ("amenity=restaurant", "food", "restaurant", .20),
+    ("amenity=fast_food", "food", "fast_food", .17),
     ("leisure=nature_reserve", "nature", "nature_reserve", .24),
     ("natural=beach", "nature", "beach", .30), ("leisure=bathing_place", "nature", "beach", .30),
     ("leisure=swimming_area", "nature", "beach", .28),
@@ -66,6 +67,8 @@ KINDS = [
     ("leisure=miniature_golf", "family", "miniature_golf", .28), ("leisure=playground", "family", "playground", .22),
 ]
 FAST_FOOD = re.compile(r"pizz|kebab|sushi|burger|hamburg|thai|kina|wok|grill|falafel|asian|indisk|sportbar|pub\b|lunch", re.I)
+# Chains that are easy to stop at on a car trip, so they are always along.
+ROADSIDE = re.compile(r"burger|hamburg|mcdonald|^max\b|sibylla|frasses|biltema|ikea|rasta\b|dinners", re.I)
 CHARMING = re.compile(r"gård|konditori|värdshus|gästgiv|herrgård|sommarcaf|våffel|kaffestug|trädgård|slott|kvarn|rosteri|bageri|hembygd|café i |skärgård|rökeri|mejeri|handelsträdg", re.I)
 GENERIC = re.compile(r"^(lekplats(en)?|badplats(en)?|utsikt(splats|spunkt)?(en)?|café(et)?|cafe|restaurang(en)?|kiosk(en)?|ruin|minigolf|bad(et)?|strand(en)?|kyrka(n)?|kapell(et)?|museum|museet)$", re.I)
 # "Hamngatan 35" says nothing about a sight. Cafés and restaurants are often named like that on purpose.
@@ -87,11 +90,14 @@ def log(*parts):
 def extract():
     if not PBF.exists():
         sys.exit(f"Missing {PBF}\nDownload it: curl -L -o {PBF} {PBF_URL}")
-    if not GEOJSON.exists() or GEOJSON.stat().st_mtime < PBF.stat().st_mtime:
+    used = CACHE / "filters.txt"
+    changed = not used.exists() or used.read_text() != "\n".join(TAG_FILTERS)
+    if changed or not GEOJSON.exists() or GEOJSON.stat().st_mtime < PBF.stat().st_mtime:
         log("Filtering OpenStreetMap")
         subprocess.run(["osmium", "tags-filter", PBF, *TAG_FILTERS, "-o", CANDIDATES, "--overwrite", "--no-progress"], check=True)
         subprocess.run(["osmium", "export", CANDIDATES, "-f", "geojsonseq", "-x", "print_record_separator=false", "-u", "type_id",
                         "--geometry-types=point,linestring,polygon", "-o", GEOJSON, "--overwrite", "--no-progress"], check=True)
+        used.write_text("\n".join(TAG_FILTERS))
 
 
 def center(geometry):
@@ -147,15 +153,20 @@ def read_candidates():
             if osm_id(feature["id"])[0] in EXCLUDED or WHOLESALE.search(name) or t.get("shop") == "wholesale" or "wholesale" in t:
                 continue
             if category == "food":
-                if any(k.startswith("brand") for k in t) or FAST_FOOD.search(name + " " + t.get("cuisine", "")):
-                    continue
                 names[name.lower()] += 1
             if category == "culture" and t.get("leisure") == "nature_reserve" and kind not in ("castle", "ruins", "museum"):
                 category, kind, base = "nature", "nature_reserve", max(base, .28)
             ref, number = osm_id(feature["id"])
             lat, lon = center(feature["geometry"])
             rows.append(dict(id=number, ref=ref, name=name, category=category, kind=kind, base=base, lat=lat, lon=lon, tags=t))
-    rows = [r for r in rows if not (r["category"] == "food" and names[r["name"].lower()] >= 4)]  # chains without a brand tag
+    for r in rows:
+        if r["category"] == "food":
+            words = r["name"] + " " + r["tags"].get("cuisine", "")
+            r["chain"] = any(k.startswith("brand") for k in r["tags"]) or names[r["name"].lower()] >= 4
+            if r["kind"] == "fast_food" and "caf" in r["name"].lower():
+                r["kind"] = "cafe"
+            # Only shown when the user asks for fast food.
+            r["fast"] = (r["tags"].get("amenity") == "fast_food" or bool(FAST_FOOD.search(words))) and not (r["chain"] and bool(ROADSIDE.search(words)))
     parks = [r for r in rows if r["kind"] in ("zoo", "theme_park")]
     return [r for r in rows if not (r["kind"] == "attraction" and "wikidata" not in r["tags"]
                                     and any(meters(r, p) < 600 for p in parks))]
@@ -344,6 +355,7 @@ def log_scale(value, low, high):
 
 
 def score(r):
+    """For food this is only what is always true. The app adds more for being open and close to the road."""
     t = r["tags"]
     # How much has been written about the place, and in how many languages. Bot-written stubs give about 0.
     notability = .5 * log_scale(r.get("length", 0), 3_000, 50_000) + .5 * log_scale(r.get("links", 0), 2, 30)
@@ -351,11 +363,19 @@ def score(r):
     s += .05 * bool(r.get("image")) + .03 * bool(r.get("summary"))
     s += .04 * ("heritage" in t)
     if r["category"] == "food":
-        s += .05 * bool(website(t)) + .05 * ("opening_hours" in t) + .02 * ("outdoor_seating" in t)
-        s += .14 * bool(CHARMING.search(r["name"])) + .10 * bool("tourism" in t or "historic" in t)
+        s += .08 * bool(website(t)) + .05 * (t.get("outdoor_seating", "no") != "no")
+        s += .15 * bool(CHARMING.search(r["name"])) + .08 * bool("tourism" in t or "historic" in t)
+        s -= .08 * r["chain"]  # where there is a choice, the local place goes first
     else:
         s += .03 * bool(website(t)) + .03 * bool(t.get("tourism") in ("attraction", "museum") and r["kind"] not in ("attraction", "museum"))
     return round(min(.99, s), 3)
+
+
+def is_kept(r):
+    if r["category"] != "food":
+        return r["score"] >= .30
+    # Leaves out food places that can hardly reach the limit of the app, .40: open adds .25 and close to the road .12.
+    return r["score"] + .12 + .25 * ("opening_hours" in r["tags"]) >= .35
 
 
 def website(t):
@@ -386,15 +406,15 @@ def write(rows):
     db.executescript("""
         CREATE TABLE places(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, kind TEXT NOT NULL,
           lat REAL NOT NULL, lon REAL NOT NULL, score REAL NOT NULL, summary TEXT, image_file TEXT, image_author TEXT,
-          image_license TEXT, wiki_title TEXT, website TEXT, opening_hours TEXT, osm_ref TEXT, wikidata TEXT);
+          image_license TEXT, wiki_title TEXT, website TEXT, opening_hours TEXT, osm_ref TEXT, wikidata TEXT, fast_food INTEGER NOT NULL);
         CREATE VIRTUAL TABLE places_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);""")
     for r in sorted(rows, key=lambda r: r["id"]):
         t = r["tags"]
         author, license = r.get("credit", (None, None))
-        db.execute("INSERT INTO places VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        db.execute("INSERT INTO places VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             r["id"], r["name"], r["category"], r["kind"], round(r["lat"], 6), round(r["lon"], 6), r["score"], r.get("summary"),
-            r.get("image"), author, license, r.get("title"), website(t), t.get("opening_hours"), r["ref"], t.get("wikidata")))
+            r.get("image"), author, license, r.get("title"), website(t), t.get("opening_hours"), r["ref"], t.get("wikidata"), int(r.get("fast", False))))
         db.execute("INSERT INTO places_rtree VALUES(?,?,?,?,?)", (r["id"], r["lat"], r["lat"], r["lon"], r["lon"]))
     db.execute("INSERT INTO meta VALUES('osm_date', ?)", (time.strftime("%Y-%m-%d", time.gmtime(PBF.stat().st_mtime)),))
     db.commit()
@@ -413,7 +433,8 @@ def main():
     rows = read_candidates()
     log(f"{len(rows)} named candidates")
 
-    valid = sorted({r["tags"]["wikidata"] for r in rows if re.fullmatch(r"Q\d+", r["tags"].get("wikidata", ""))})
+    # Chains and fast food are not looked up: nothing is written about the single restaurant.
+    valid = sorted({r["tags"]["wikidata"] for r in rows if not r.get("chain") and not r.get("fast") and re.fullmatch(r"Q\d+", r["tags"].get("wikidata", ""))})
     facts = batched("Wikidata", valid, 300, wikidata, 4)
     for r in rows:
         f = facts.get(r["tags"].get("wikidata"), {})
@@ -433,7 +454,7 @@ def main():
     for r in rows:
         r["length"] = lengths.get(r["title"], 0)
         r["score"] = score(r)
-    rows = [r for r in deduplicate(rows) if r["score"] >= .30]
+    rows = [r for r in deduplicate(rows) if is_kept(r)]
     log(f"{len(rows)} places kept")
 
     # Best places first, so an interrupted run still leaves the most useful answers in the cache.

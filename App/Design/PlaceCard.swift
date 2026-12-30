@@ -1,6 +1,29 @@
 import SwiftUI
 import TravelCore
 
+/// Whether a food place is open on arrival. Empty for other places.
+struct OpeningText: View {
+    var candidate: PlaceCandidate
+
+    var body: some View {
+        if candidate.place.category == .food {
+            switch candidate.opening {
+            case .open(let until?): Text("Öppet till \(Self.hour(until))")
+            case .open(nil): Text("Öppet")
+            case .always: Text("Öppet dygnet runt")
+            case .closed: Text("Stängt när du är framme")
+            case .unknown: Text("Öppettider okända")
+            }
+        }
+    }
+
+    /// "20" on the hour, otherwise "20:30".
+    private static func hour(_ date: Date) -> String {
+        let clock = TravelFormat.clock(date)
+        return clock.hasSuffix(":00") ? String(clock.prefix(2)) : clock
+    }
+}
+
 /// A place in the "Längs vägen" list before the trip.
 struct PlaceCard<Picture: View>: View {
     @Environment(\.colorScheme) private var scheme
@@ -34,6 +57,7 @@ struct PlaceCard<Picture: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(TravelFormat.distance(candidate.distanceAhead)) in på resan")
                         Text(detour).foregroundStyle(.secondary)
+                        OpeningText(candidate: candidate).foregroundStyle(.secondary)
                     }
                     .font(.subheadline.weight(.medium))
                     .monospacedDigit()

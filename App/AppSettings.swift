@@ -9,6 +9,8 @@ final class AppSettings {
     /// How many coming turns to list with time. 0 turns the list off.
     var upcomingTurns: Int { didSet { store.set(upcomingTurns, forKey: "upcomingTurns") } }
     var categories: Set<PlaceCategory> { didSet { store.set(categories.map(\.rawValue).sorted(), forKey: "categories") } }
+    /// Pizzerias, grills, sushi and the like among the food places.
+    var fastFood: Bool { didSet { store.set(fastFood, forKey: "fastFood") } }
     var liveSuggestions: Bool { didSet { store.set(liveSuggestions, forKey: "liveSuggestions") } }
     var voice: Bool { didSet { store.set(voice, forKey: "voice") } }
     var spokenSuggestions: Bool { didSet { store.set(spokenSuggestions, forKey: "spokenSuggestions") } }
@@ -36,7 +38,7 @@ final class AppSettings {
 
     /// For the trip log.
     var logged: [String: Any?] {
-        ["upcomingTurns": upcomingTurns, "categories": categories.map(\.rawValue).sorted(), "liveSuggestions": liveSuggestions, "voice": voice,
+        ["upcomingTurns": upcomingTurns, "categories": categories.map(\.rawValue).sorted(), "fastFood": fastFood, "liveSuggestions": liveSuggestions, "voice": voice,
          "spokenSuggestions": spokenSuggestions, "roadWarnings": roadWarnings, "speedCameraWarnings": speedCameraWarnings,
          "speedSignal": speedSignal, "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue,
          "tripOverview": tripOverview.rawValue]
@@ -49,6 +51,7 @@ final class AppSettings {
         recents = RecentDestinations(store: store)
         upcomingTurns = min(max(store.integer(forKey: "upcomingTurns"), 0), Self.maximumUpcomingTurns)
         categories = (store.stringArray(forKey: "categories")).map { Set($0.compactMap(PlaceCategory.init)) } ?? Set(PlaceCategory.allCases)
+        fastFood = store.bool(forKey: "fastFood")
         liveSuggestions = store.isOn("liveSuggestions")
         voice = store.isOn("voice")
         spokenSuggestions = store.bool(forKey: "spokenSuggestions")

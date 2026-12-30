@@ -32,6 +32,10 @@ struct SuggestionCard<Picture: View>: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                    OpeningText(candidate: candidate)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(candidate.opening.isOpen ? AnyShapeStyle(scheme == .dark ? Theme.openAtNight : Theme.open) : AnyShapeStyle(.secondary))
+                        .monospacedDigit()
                 }
                 Spacer(minLength: 0)
             }

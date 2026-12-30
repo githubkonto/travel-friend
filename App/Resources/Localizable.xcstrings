@@ -465,7 +465,19 @@
     "Olycka" : {
 
     },
+    "Öppet" : {
+
+    },
+    "Öppet dygnet runt" : {
+
+    },
+    "Öppet till %@" : {
+
+    },
     "Öppettider enligt OpenStreetMap" : {
+
+    },
+    "Öppettider okända" : {
 
     },
     "På" : {
@@ -537,6 +549,12 @@
     "SMHI" : {
 
     },
+    "Snabbmat" : {
+
+    },
+    "Snabbmat är pizzerior, grillar, sushi och liknande. Hamburgerkedjor och vägkrogar visas alltid när mat är valt." : {
+
+    },
     "Snart: %@." : {
 
     },
@@ -564,6 +582,9 @@
     "Stäng" : {
 
     },
+    "Stängt när du är framme" : {
+
+    },
     "Starta" : {
 
     },
@@ -583,6 +604,9 @@
 
     },
     "Ta bort stopp" : {
+
+    },
+    "Ta med snabbmat" : {
 
     },
     "Text: Wikipedia (CC BY-SA) och Wikidata" : {

@@ -14,9 +14,10 @@ public final class PlaceStore: @unchecked Sendable {
 
     private static let sql = """
         SELECT p.id, p.name, p.category, p.kind, p.lat, p.lon, p.score, p.summary, p.image_file,
-               p.image_author, p.image_license, p.wiki_title, p.website, p.opening_hours
+               p.image_author, p.image_license, p.wiki_title, p.website, p.opening_hours, p.fast_food
         FROM places_rtree r JOIN places p ON p.id = r.id
-        WHERE r.max_lat >= ?1 AND r.min_lat <= ?2 AND r.max_lon >= ?3 AND r.min_lon <= ?4 AND p.score >= ?5
+        WHERE r.max_lat >= ?1 AND r.min_lat <= ?2 AND r.max_lon >= ?3 AND r.min_lon <= ?4 AND (p.score >= ?5 OR p.category = 'food')
+          AND (p.fast_food = 0 OR ?6)
         """
 
     public init(url: URL) throws {
@@ -41,8 +42,9 @@ public final class PlaceStore: @unchecked Sendable {
         sqlite3_close_v2(db)
     }
 
+    /// - Parameter minimumScore: Not for food, whose score only says a part: being open and close to the road counts as well.
     public func places(in box: BoundingBox, minimumScore: Double = 0,
-                       categories: Set<PlaceCategory> = Set(PlaceCategory.allCases)) throws -> [Place] {
+                       categories: Set<PlaceCategory> = Set(PlaceCategory.allCases), fastFood: Bool = false) throws -> [Place] {
         lock.lock()
         defer { lock.unlock() }
         guard let q = boxQuery else { return [] }
@@ -51,6 +53,7 @@ public final class PlaceStore: @unchecked Sendable {
         for (i, value) in [box.minLatitude, box.maxLatitude, box.minLongitude, box.maxLongitude, minimumScore].enumerated() {
             sqlite3_bind_double(q, Int32(i + 1), value)
         }
+        sqlite3_bind_int(q, 6, fastFood ? 1 : 0)
         var result: [Place] = []
         while true {
             let code = sqlite3_step(q)
@@ -64,7 +67,8 @@ public final class PlaceStore: @unchecked Sendable {
                 id: sqlite3_column_int64(q, 0), name: text(q, 1) ?? "", category: category, kind: text(q, 3) ?? "",
                 coordinate: coordinate, score: sqlite3_column_double(q, 6), summary: text(q, 7),
                 imageFile: text(q, 8), imageAuthor: text(q, 9), imageLicense: text(q, 10),
-                wikipediaTitle: text(q, 11), website: text(q, 12), openingHours: text(q, 13)))
+                wikipediaTitle: text(q, 11), website: text(q, 12), openingHours: text(q, 13),
+                isFastFood: sqlite3_column_int(q, 14) != 0))
         }
     }
 

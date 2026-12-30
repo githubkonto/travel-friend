@@ -17,7 +17,7 @@ struct TripMap: View {
             guard let conditions = trip.road.conditions(for: notice) else { return 330 }
             return conditions.remarks.isEmpty ? 385 : 420
         }
-        return trip.suggestion == nil ? nil : 330
+        return trip.suggestion.map { $0.place.category == .food ? 355 : 330 }
     }
 
     var body: some View {

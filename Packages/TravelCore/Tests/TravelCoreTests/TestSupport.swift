@@ -10,12 +10,12 @@ func makeStore(_ places: [Place]) throws -> PlaceStore {
     defer { sqlite3_close(db) }
     var sql = """
         CREATE TABLE places(id INTEGER PRIMARY KEY, name TEXT, category TEXT, kind TEXT, lat REAL, lon REAL, score REAL,
-          summary TEXT, image_file TEXT, image_author TEXT, image_license TEXT, wiki_title TEXT, website TEXT, opening_hours TEXT);
+          summary TEXT, image_file TEXT, image_author TEXT, image_license TEXT, wiki_title TEXT, website TEXT, opening_hours TEXT, fast_food INTEGER NOT NULL);
         CREATE VIRTUAL TABLE places_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
         """
     for p in places {
         let c = p.coordinate
-        sql += "INSERT INTO places(id,name,category,kind,lat,lon,score) VALUES(\(p.id),'\(p.name)','\(p.category.rawValue)','\(p.kind)',\(c.latitude),\(c.longitude),\(p.score));"
+        sql += "INSERT INTO places(id,name,category,kind,lat,lon,score,opening_hours,fast_food) VALUES(\(p.id),'\(p.name)','\(p.category.rawValue)','\(p.kind)',\(c.latitude),\(c.longitude),\(p.score),\(p.openingHours.map { "'\($0)'" } ?? "NULL"),\(p.isFastFood ? 1 : 0));"
         sql += "INSERT INTO places_rtree VALUES(\(p.id),\(c.latitude),\(c.latitude),\(c.longitude),\(c.longitude));"
     }
     guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw PlaceStoreError.query(String(cString: sqlite3_errmsg(db))) }
