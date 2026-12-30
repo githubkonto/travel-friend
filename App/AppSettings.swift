@@ -20,6 +20,15 @@ final class AppSettings {
     var spokenWarnings: Bool { didSet { store.set(spokenWarnings, forKey: "spokenWarnings") } }
     var cameraPictures: CameraPictures { didSet { store.set(cameraPictures.rawValue, forKey: "cameraPictures") } }
 
+    /// How much of the trip to show while driving. Changed by tapping the trip bar.
+    var tripOverview: TripOverview { didSet { store.set(tripOverview.rawValue, forKey: "tripOverview") } }
+
+    /// Only the figures, a thin line below them, or an upright bar with what lies ahead.
+    enum TripOverview: String, CaseIterable {
+        case figures, line, bar
+        var next: TripOverview { self == .figures ? .line : self == .line ? .bar : .figures }
+    }
+
     /// When to show pictures from road cameras: at every camera, or only where the road may be difficult.
     enum CameraPictures: String { case always, whenNeeded }
 
@@ -29,7 +38,8 @@ final class AppSettings {
     var logged: [String: Any?] {
         ["upcomingTurns": upcomingTurns, "categories": categories.map(\.rawValue).sorted(), "liveSuggestions": liveSuggestions, "voice": voice,
          "spokenSuggestions": spokenSuggestions, "roadWarnings": roadWarnings, "speedCameraWarnings": speedCameraWarnings,
-         "speedSignal": speedSignal, "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue]
+         "speedSignal": speedSignal, "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue,
+         "tripOverview": tripOverview.rawValue]
     }
 
     @ObservationIgnored private let store: UserDefaults
@@ -47,6 +57,7 @@ final class AppSettings {
         speedSignal = store.isOn("speedSignal")
         spokenWarnings = store.isOn("spokenWarnings")
         cameraPictures = store.string(forKey: "cameraPictures").flatMap(CameraPictures.init) ?? .always
+        tripOverview = store.string(forKey: "tripOverview").flatMap(TripOverview.init) ?? .figures
     }
 }
 

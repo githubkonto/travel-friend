@@ -17,6 +17,13 @@ enum Theme {
     static func surface(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.10, green: 0.12, blue: 0.15) : .white
     }
+    /// The line for the whole trip, and the part of it that is driven.
+    static func track(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.27, green: 0.31, blue: 0.36) : Color(red: 0.85, green: 0.87, blue: 0.90)
+    }
+    static func driven(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.45, green: 0.72, blue: 0.98) : Color(red: 0.10, green: 0.42, blue: 0.72)
+    }
     static func subtle(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.19, green: 0.22, blue: 0.26) : Color(red: 0.92, green: 0.94, blue: 0.96)
     }

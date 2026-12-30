@@ -23,7 +23,7 @@ struct TripMap: View {
     var body: some View {
         if let backend = trip.backend as? MapboxBackend {
             MapboxTripMap(backend: backend, places: trip.places, incidents: trip.road.overview.incidents.map(\.item).filter(\.isSerious), follows: trip.phase != .planning,
-                          cardSpace: cardSpace, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
+                          cardSpace: cardSpace, overview: trip.phase == .driving ? trip.settings.tripOverview : .figures, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
         } else {
             #if DEBUG
             DemoMap()
@@ -43,6 +43,7 @@ private struct MapboxTripMap: UIViewRepresentable {
     var incidents: [RoadIncident]
     var follows: Bool
     var cardSpace: CGFloat?
+    var overview: AppSettings.TripOverview
     var isExploring: Bool
     var isOffRoute: Bool
     @Binding var isMoved: Bool
@@ -54,6 +55,7 @@ private struct MapboxTripMap: UIViewRepresentable {
         var scheme: ColorScheme?
         var follows: Bool?
         var cardSpace: CGFloat?
+        var overview: AppSettings.TripOverview?
         var isWide: Bool?
         var isMoved = false
         var setMoved: (Bool) -> Void = { _ in }
@@ -130,13 +132,15 @@ private struct MapboxTripMap: UIViewRepresentable {
             }
         }
         let changesMode = state.follows != follows, isWide = height == .compact
-        if changesMode || state.cardSpace != cardSpace || state.isWide != isWide {
+        if changesMode || state.cardSpace != cardSpace || state.overview != overview || state.isWide != isWide {
             state.follows = follows
             state.cardSpace = cardSpace
+            state.overview = overview
             let hasCard = cardSpace != nil
             state.isWide = isWide
             // Keeps the car clear of the banner, the trip bar and the suggestion, and routes clear of the list.
-            let bottom: CGFloat = follows ? (isWide ? 130 : cardSpace ?? 130) : 580
+            let line: CGFloat = overview == .line ? 18 : 0
+            let bottom: CGFloat = follows ? (isWide ? 130 : (cardSpace ?? 130) + line) : 580
             view.viewportPadding = isWide ? (hasCard ? UIEdgeInsets(top: 110, left: 20, bottom: 110, right: 390) : UIEdgeInsets(top: 30, left: 400, bottom: 40, right: 40))
                 : UIEdgeInsets(top: follows ? 190 : 110, left: follows ? 20 : 40, bottom: bottom, right: follows ? 20 : 40)
             // Without a route Mapbox centres the car and ignores the padding, which puts it behind the card on a turned phone.
@@ -146,7 +150,7 @@ private struct MapboxTripMap: UIViewRepresentable {
                 if movesCar { source.currentNavigationCameraOptions.followingCamera.padding = view.viewportPadding }
             }
             // On a turned phone the trip bar is to the left and the suggestion to the right.
-            view.mapView.ornaments.options.logo.margins = CGPoint(x: 12, y: isWide ? 84 : bottom - 24)
+            view.mapView.ornaments.options.logo.margins = CGPoint(x: overview == .bar ? 72 : 12, y: isWide ? 84 + line : bottom - 24)
             view.mapView.ornaments.options.attributionButton.margins = CGPoint(x: 12, y: isWide ? (hasCard ? 213 : 4) : bottom - 24)
         }
         // Near a turn Mapbox frames the turn. Off the route that would leave the car outside the picture.

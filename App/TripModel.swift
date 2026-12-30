@@ -14,6 +14,8 @@ final class TripModel {
     }
     private(set) var vehicle: Vehicle?
     private(set) var guidance: Guidance?
+    /// The whole trip, also across new routes.
+    private(set) var progress = TripProgress()
     private(set) var routes: [RouteOption] = []
     private(set) var selectedRoute = 0
     private(set) var isLoading = false
@@ -65,6 +67,17 @@ final class TripModel {
     var isMoving: Bool { (vehicle?.speed ?? 0) > 1.5 }
     /// Reading long texts is for passengers, or when the car stands still.
     var mayReadDetails: Bool { !(phase == .driving || phase == .exploring) || !isMoving || isPassenger }
+
+    /// What is left to pass on the trip, for the overview.
+    var marks: [TripMark] {
+        guard let path else { return [] }
+        return progress.marks(stops: stops.dropLast().map { ($0.name, path.project($0.coordinate).distanceAlong) }, overview: road.overview)
+    }
+
+    func changeOverview() {
+        settings.tripOverview = settings.tripOverview.next
+        TripLog.write("overview", ["shows": settings.tripOverview.rawValue])
+    }
 
     // MARK: Before the trip
 
@@ -232,11 +245,15 @@ final class TripModel {
             self.vehicle = vehicle
             log(vehicle)
             updateArrival(vehicle)
-        case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
+        case .guidance(let guidance):
+            guard phase == .driving else { return }
+            self.guidance = guidance
+            progress.update(traveled: guidance.distanceTraveled, remaining: guidance.distanceRemaining)
         case .route(let path):
             TripLog.write("route", ["km": TripLog.rounded(path.length / 1000, 1), "offRouteFor": offRouteSince.map { TripLog.rounded(now - $0, 1) },
                                     "limitsKnown": path.speedLimits.isEmpty ? 0 : TripLog.rounded(Double(path.speedLimits.count { $0 != nil }) / Double(path.speedLimits.count), 2)])
             self.path = path
+            progress.changeRoute()
             road.show(path)
             backOnRoute()
         case .rerouting(true):
@@ -305,6 +322,7 @@ final class TripModel {
         arrival.reset(); isParked = false
         stops = []; routes = []; places = []; candidates = []
         guidance = nil; suggestion = nil; path = nil; problem = nil
+        progress = TripProgress()
         isPassenger = false
         isLoading = false
         confirmedDetours = [:]

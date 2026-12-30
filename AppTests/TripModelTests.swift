@@ -116,6 +116,40 @@ private final class FakeBackend: NavigationBackend {
         #expect(backend.updatedStops.last?.map(\.name) == [name, "Motala"])
     }
 
+    @Test func drivenDistanceSurvivesANewRoute() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive(traveled: 6_000)
+        #expect(trip.progress.driven == 6_000)
+        backend.onEvent?(.route(backend.path))
+        backend.drive(traveled: 1_000)
+        #expect(trip.progress.driven == 7_000)
+        trip.endTrip()
+        #expect(trip.progress.driven == 0)
+    }
+
+    @Test func tappingTheTripBarGoesThroughAllThreeAndIsRemembered() {
+        #expect(trip.settings.tripOverview == .figures)
+        trip.changeOverview()
+        #expect(trip.settings.tripOverview == .line)
+        trip.changeOverview()
+        #expect(trip.settings.tripOverview == .bar)
+        #expect(AppSettings(store: UserDefaults(suiteName: "tests")!).tripOverview == .bar)
+        trip.changeOverview()
+        #expect(trip.settings.tripOverview == .figures)
+    }
+
+    @Test func stopIsMarkedOnTheTrip() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await wait { trip.suggestion?.detourIsExact == true }
+        let name = trip.suggestion!.place.name
+        await trip.acceptSuggestion()
+        #expect(trip.marks.map(\.kind) == [.stop(name)])
+        #expect(trip.marks[0].start > 2_000 && trip.marks[0].start < trip.progress.total)
+    }
+
     @Test func placesWithALongRealDetourAreNeverSuggested() async throws {
         backend.detour = 960
         await trip.plan(to: motala)

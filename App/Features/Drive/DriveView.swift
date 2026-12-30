@@ -15,7 +15,7 @@ struct DriveView: View {
         Group {
             if height == .compact {
                 HStack(alignment: .top, spacing: Theme.spacing) {
-                    VStack { top; Spacer(); center; bar }.frame(maxWidth: 380)
+                    VStack { top; overview; center; bar }.frame(maxWidth: 380)
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing) { HStack(alignment: .top) { speed; buttons }; Spacer(); card }.frame(maxWidth: 380)
                 }
@@ -23,7 +23,7 @@ struct DriveView: View {
                 VStack(spacing: Theme.spacing) {
                     top
                     HStack(alignment: .top) { speed; Spacer(); buttons }
-                    Spacer()
+                    overview
                     center
                     card
                     bar
@@ -34,6 +34,7 @@ struct DriveView: View {
         .padding(.vertical, 6)
         .animation(.snappy(duration: 0.35), value: trip.suggestion?.id)
         .animation(.snappy(duration: 0.35), value: trip.road.notice?.key)
+        .animation(.snappy(duration: 0.3), value: trip.settings.tripOverview)
         .animation(.snappy(duration: 0.25), value: trip.road.speedCamera?.isTooFast)
         .sheet(isPresented: $showsPlaces) { UpcomingPlacesView(select: { showsPlaces = false; select($0) }) }
         .confirmationDialog("Listan är till för passagerare", isPresented: $asksPassenger, titleVisibility: .visible) {
@@ -146,10 +147,27 @@ struct DriveView: View {
         }
     }
 
+    /// Fills the room between what is above and below it, with the upright bar when it is chosen.
+    private var overview: some View {
+        HStack(spacing: 0) {
+            if trip.settings.tripOverview == .bar, trip.guidance != nil {
+                TripColumn(progress: trip.progress, marks: trip.marks).transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
     private var bar: some View {
         HStack(spacing: 10) {
             if let guidance = trip.guidance {
-                TripBar(arrival: Date.now.addingTimeInterval(guidance.durationRemaining), timeLeft: guidance.durationRemaining, distanceLeft: guidance.distanceRemaining)
+                let showsLine = trip.settings.tripOverview == .line
+                Button { trip.changeOverview() } label: {
+                    TripBar(arrival: Date.now.addingTimeInterval(guidance.durationRemaining), timeLeft: guidance.durationRemaining,
+                            distanceLeft: guidance.distanceRemaining, progress: showsLine ? trip.progress : nil, marks: showsLine ? trip.marks : [])
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Ändrar hur mycket av resan som visas")
             } else {
                 Spacer()
             }

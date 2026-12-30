@@ -37,7 +37,8 @@ final class DemoBackend: NavigationBackend {
     func travelTime(to stops: [Stop]) async throws -> TimeInterval {
         (path.length - traveled) / speed + Double(stops.count - 1) * 340
     }
-    func updateStops(_ stops: [Stop]) async throws { onEvent?(.route(path)) }
+    /// The road stays the same, also with a stop.
+    func updateStops(_ stops: [Stop]) async throws {}
 
     func startGuidance() throws {
         onEvent?(.route(path))
