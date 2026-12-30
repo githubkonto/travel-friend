@@ -385,10 +385,33 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         try await wait { !road.overview.speedCameras.isEmpty }
         let camera = road.overview.speedCameras[0].start
         backend.drive(traveled: camera - 400, timeToTurn: 10)
-        try await wait { road.speedCameraDistance != nil }
-        #expect(abs(road.speedCameraDistance! - 400) < 30)
+        try await wait { road.speedCamera != nil }
+        #expect(abs(road.speedCamera!.distance - 400) < 30)
         settings.speedCameraWarnings = false
-        try await wait { road.speedCameraDistance == nil }
+        try await wait { road.speedCamera == nil }
+    }
+
+    @Test func drivingTooFastTowardsASpeedCameraIsSignalled() async throws {
+        #expect(settings.speedSignal)
+        // The limit drops from 80 to 60 where the camera stands, at the second point.
+        let path = try #require(RoutePath(coordinates: backend.path.coordinates, duration: 2_000, speedLimits: [60, 60, 80, 80]))
+        let model = RoadModel(source: source)
+        model.start()
+        defer { model.stop() }
+        model.show(path)
+        try await wait { !model.overview.speedCameras.isEmpty }
+        let camera = model.overview.speedCameras[0].start
+        func drive(_ distance: Double, _ kmh: Double, at now: TimeInterval) -> RoadModel.Announcement? {
+            let vehicle = Vehicle(coordinate: path.coordinate(at: camera - distance), course: 10, speed: kmh / 3.6, speedLimit: 80)
+            return model.update(.init(vehicle: vehicle, traveled: camera - distance, pace: 20, timeToTurn: 10, isBusy: false, now: now), settings: settings)
+        }
+        #expect(drive(450, 75, at: 0) == .init(signal: true, text: "Fartkamera. Sänk farten till 60."))
+        #expect(model.speedCamera?.limit == 60 && model.speedCamera?.isTooFast == true)
+        #expect(drive(300, 62, at: 8) == nil && model.speedCamera?.isTooFast == false)
+        #expect(drive(180, 75, at: 14) == .init(signal: true, text: nil))
+        settings.speedSignal = false
+        model.beginTrip()
+        #expect(drive(450, 75, at: 100)?.signal == false)
     }
 
     @Test func withoutADestinationTheRoadAheadIsFollowed() async throws {

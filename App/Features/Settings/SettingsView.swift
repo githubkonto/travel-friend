@@ -25,6 +25,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Varna för händelser och halka", isOn: $settings.roadWarnings)
                     Toggle("Varna för fartkameror", isOn: $settings.speedCameraWarnings)
+                    Toggle("Ljudsignal vid för hög fart", isOn: $settings.speedSignal).disabled(!settings.speedCameraWarnings)
                     Toggle("Läs upp varningar", isOn: $settings.spokenWarnings)
                         .disabled(!settings.voice || !(settings.roadWarnings || settings.speedCameraWarnings))
                     Picker("Bilder från vägkameror", selection: $settings.cameraPictures) {
@@ -32,7 +33,7 @@ struct SettingsView: View {
                         Text("Vid behov").tag(AppSettings.CameraPictures.whenNeeded)
                     }
                 } header: { Text("Läget på vägen") } footer: {
-                    Text("Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt.")
+                    Text("Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt.")
                 }
                 Section("Visa platser inom") {
                     ForEach(PlaceCategory.allCases) { category in

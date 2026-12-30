@@ -70,6 +70,16 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var roadNoticeDuration: TimeInterval = 15
     public var speedCameraNotice: TimeInterval = 25
     public var speedCameraMinimumDistance: Double = 500
+    /// Driving more than this over the limit is too fast, in km/h.
+    public var speedMargin = 3
+    /// The second and last signal comes here if the car still drives too fast.
+    public var lastSignalDistance: Double = 200
+    /// Closer than this there is no time left to slow down.
+    public var latestSignalDistance: Double = 50
+    /// Seconds between the two signals.
+    public var signalInterval: TimeInterval = 5
+    /// The same camera is new again after this time.
+    public var speedCameraRepeat: TimeInterval = 10 * 60
 
     public init() {}
 }

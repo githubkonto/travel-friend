@@ -84,6 +84,14 @@ struct RoadMatcherTests {
         #expect(o.speedCameras.count == 1 && abs(o.speedCameras[0].start - 33_358) < 100)
     }
 
+    @Test func theLimitIsTheOneAtThatPlace() throws {
+        let line = north(58, 58.02, step: 0.01)
+        let path = try #require(RoutePath(coordinates: line, duration: 100, speedLimits: [80, nil]))
+        #expect(path.speedLimit(at: 500) == 80 && path.speedLimit(at: 1_500) == nil && path.speedLimit(at: -5) == 80)
+        #expect(try #require(RoutePath(coordinates: line, duration: 100, speedLimits: [80])).speedLimit(at: 500) == nil, "does not fit the line")
+        #expect(try #require(RoutePath(coordinates: line, duration: 100)).speedLimit(at: 500) == nil)
+    }
+
     @Test func onlyACameraWithItsOwnStationHasConditions() throws {
         let o = overview {
             $0.cameras = [camera("with", 58.2), camera("without", 58.4), camera("stale", 58.6)]
@@ -131,6 +139,63 @@ struct RoadMatcherTests {
         // On an unknown road: a short look straight ahead.
         let small = try #require(info.roadAhead(of: Coordinate(latitude: 58.05, longitude: 15.1), course: 90, speed: 20))
         #expect(abs(small.length - 1_500) < 10 && small.coordinates.last!.longitude > 15.1)
+    }
+}
+
+struct SpeedCameraWatchTests {
+    private let camera = OnRoad(item: SpeedCamera(id: "a", coordinate: Coordinate(latitude: 58, longitude: 15), bearing: 0), start: 1_000, end: 1_000, pass: 0)
+    private func kmh(_ value: Double) -> Double { value / 3.6 }
+
+    @Test func withinTheLimitThereIsNoSignal() {
+        var w = SpeedCameraWatch()
+        #expect(w.update(camera, position: 500, speed: kmh(83.4), limit: 80, now: 0) == .near)
+        #expect(w.warning == SpeedCameraWarning(distance: 500, limit: 80, isTooFast: false))
+        for s in 1..<25 { #expect(w.update(camera, position: 500 + Double(s) * 20, speed: kmh(83), limit: 80, now: Double(s)) == nil) }
+        #expect(w.update(nil, position: 1_010, speed: kmh(83), limit: nil, now: 26) == nil && w.warning == nil)
+    }
+
+    @Test func tooFastAllTheWayGivesTwoSignals() {
+        var w = SpeedCameraWatch()
+        var events: [Double: SpeedCameraWatch.Event] = [:]
+        for s in 0..<20 {
+            let position = 500 + Double(s) * 25
+            if let event = w.update(camera, position: position, speed: 25, limit: 80, now: Double(s)) { events[1_000 - position] = event }
+        }
+        #expect(events == [500: .tooFast, 200: .stillTooFast])
+    }
+
+    @Test func slowingDownEndsItAndSpeedingUpAgainGivesOnlyTheLastSignal() {
+        var w = SpeedCameraWatch()
+        #expect(w.update(camera, position: 500, speed: kmh(90), limit: 80, now: 0) == .tooFast)
+        #expect(w.update(camera, position: 600, speed: kmh(80), limit: 80, now: 4) == nil && w.warning?.isTooFast == false)
+        #expect(w.update(camera, position: 700, speed: kmh(90), limit: 80, now: 8) == nil && w.warning?.isTooFast == true)
+        #expect(w.update(camera, position: 850, speed: kmh(90), limit: 80, now: 14) == .stillTooFast)
+        #expect(w.update(camera, position: 900, speed: kmh(90), limit: 80, now: 16) == nil)
+    }
+
+    @Test func aLateSignalIsNotRepeatedAtOnceNorGivenTooLate() {
+        var w = SpeedCameraWatch()
+        #expect(w.update(camera, position: 500, speed: kmh(80), limit: 80, now: 0) == .near)
+        #expect(w.update(camera, position: 780, speed: kmh(90), limit: 80, now: 12) == .tooFast)
+        #expect(w.update(camera, position: 805, speed: kmh(90), limit: 80, now: 13) == nil)
+        #expect(w.update(camera, position: 905, speed: kmh(90), limit: 80, now: 17) == .stillTooFast)
+        var late = SpeedCameraWatch()
+        #expect(late.update(camera, position: 500, speed: kmh(80), limit: 80, now: 0) == .near)
+        #expect(late.update(camera, position: 960, speed: kmh(90), limit: 80, now: 20) == nil && late.warning?.isTooFast == true)
+    }
+
+    @Test func anUnknownLimitGivesTheOrdinaryWarning() {
+        var w = SpeedCameraWatch()
+        #expect(w.update(camera, position: 500, speed: kmh(150), limit: nil, now: 0) == .near)
+        #expect(w.warning?.isTooFast == false)
+    }
+
+    @Test func eachCameraAndEachLaterVisitStartsAnew() {
+        var w = SpeedCameraWatch(), other = camera
+        other.item.id = "b"
+        #expect(w.update(camera, position: 500, speed: 25, limit: 80, now: 0) == .tooFast)
+        #expect(w.update(other, position: 500, speed: 25, limit: 80, now: 30) == .tooFast)
+        #expect(w.update(other, position: 500, speed: 25, limit: 80, now: 700) == .tooFast)
     }
 }
 

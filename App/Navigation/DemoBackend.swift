@@ -11,7 +11,8 @@ final class DemoBackend: NavigationBackend {
     private var steps: [GuidanceStep] = []
     private var traveled = 0.0
     private var timer: Task<Void, Never>?
-    private let speed = 80 / 3.6
+    /// `-demoSpeed 95` drives faster than the limit of 80.
+    private let speed = (UserDefaults.standard.object(forKey: "demoSpeed") == nil ? 80 : max(1, UserDefaults.standard.double(forKey: "demoSpeed"))) / 3.6
     /// How many simulated seconds pass per real second.
     private let pace: Double
 

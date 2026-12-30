@@ -241,7 +241,12 @@ final class MapboxBackend: NavigationBackend {
 
     private static func path(_ route: Route) -> RoutePath? {
         guard let shape = route.shape else { return nil }
-        return RoutePath(coordinates: shape.coordinates.map(Coordinate.init), duration: route.expectedTravelTime)
+        let limits = route.legs.flatMap { leg in leg.segmentMaximumSpeedLimits ?? [] }.map { limit -> Int? in
+            // Unknown is negative, and no limit at all is infinite.
+            guard let value = limit?.converted(to: .kilometersPerHour).value, value > 0, value.isFinite else { return nil }
+            return Int(value.rounded())
+        }
+        return RoutePath(coordinates: shape.coordinates.map(Coordinate.init), duration: route.expectedTravelTime, speedLimits: limits)
     }
 
     private static func guidanceStep(_ step: RouteStep, next: RouteStep?, destination: String?) -> GuidanceStep {

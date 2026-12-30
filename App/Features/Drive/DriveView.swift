@@ -34,7 +34,7 @@ struct DriveView: View {
         .padding(.vertical, 6)
         .animation(.snappy(duration: 0.35), value: trip.suggestion?.id)
         .animation(.snappy(duration: 0.35), value: trip.road.notice?.key)
-        .animation(.snappy(duration: 0.25), value: trip.road.speedCameraDistance == nil)
+        .animation(.snappy(duration: 0.25), value: trip.road.speedCamera?.isTooFast)
         .sheet(isPresented: $showsPlaces) { UpcomingPlacesView(select: { showsPlaces = false; select($0) }) }
         .confirmationDialog("Listan är till för passagerare", isPresented: $asksPassenger, titleVisibility: .visible) {
             Button("Jag är passagerare") { trip.isPassenger = true; showsPlaces = true }
@@ -85,7 +85,7 @@ struct DriveView: View {
     private var speed: some View {
         VStack(alignment: .leading, spacing: 10) {
             speedPanel
-            if let distance = trip.road.speedCameraDistance { SpeedCameraPill(distance: distance).transition(.scale(scale: 0.9).combined(with: .opacity)) }
+            if let warning = trip.road.speedCamera { SpeedCameraPill(warning: warning).transition(.scale(scale: 0.9).combined(with: .opacity)) }
         }
     }
 
@@ -95,18 +95,12 @@ struct DriveView: View {
             HStack(spacing: 10) {
                 VStack(spacing: -2) {
                     Text(verbatim: "\(current)").font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(vehicle.speedLimit.map { current > $0 + 3 } ?? false ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                        .foregroundStyle(vehicle.speedLimit.map { current > $0 + trip.road.config.speedMargin } ?? false ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                     Text("km/h").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                 }
                 .frame(minWidth: 52)
                 if let limit = vehicle.speedLimit {
-                    Text(verbatim: "\(limit)")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.black)
-                        .frame(width: 46, height: 46)
-                        .background(Color(red: 1, green: 0.85, blue: 0.1), in: .circle)
-                        .overlay { Circle().strokeBorder(.red, lineWidth: 5) }
-                        .accessibilityLabel("Hastighetsgräns \(limit)")
+                    SpeedLimitSign(limit: limit, size: 46)
                 }
                 if let weather = trip.road.weather { RoadTemperatureView(weather: weather, limit: trip.road.config.coldRoad) }
             }
@@ -132,7 +126,8 @@ struct DriveView: View {
     }
 
     @ViewBuilder private var card: some View {
-        if let notice = trip.road.notice {
+        // On a turned phone there is no room for a picture below the warning for a speed camera.
+        if let notice = trip.road.notice, notice.isUrgent || height != .compact || trip.road.speedCamera == nil {
             RoadNoticeCard(notice: notice, position: trip.road.position, conditions: trip.road.conditions(for: notice)) { trip.road.dismissNotice() }
                 .id(notice.key)
                 .transition(.move(edge: .bottom).combined(with: .opacity))

@@ -16,12 +16,14 @@ public struct RoutePath: Sendable {
     public let coordinates: [Coordinate]
     public let cumulative: [Double]
     public let duration: TimeInterval
+    /// In km/h, one for each segment between two points. Empty when nothing is known.
+    public let speedLimits: [Int?]
     let chunks: [Chunk]
 
     public var length: Double { cumulative.last ?? 0 }
 
     /// Returns nil when there are fewer than two points or the route has no length.
-    public init?(coordinates: [Coordinate], duration: TimeInterval, chunkLength: Double = 8_000) {
+    public init?(coordinates: [Coordinate], duration: TimeInterval, speedLimits: [Int?] = [], chunkLength: Double = 8_000) {
         guard coordinates.count >= 2 else { return nil }
         var cumulative = [0.0]
         cumulative.reserveCapacity(coordinates.count)
@@ -39,6 +41,8 @@ public struct RoutePath: Sendable {
         self.coordinates = coordinates
         self.cumulative = cumulative
         self.duration = duration
+        // A list that does not fit the line would put limits in the wrong places.
+        self.speedLimits = speedLimits.count == coordinates.count - 1 ? speedLimits : []
         self.chunks = chunks
     }
 
@@ -78,13 +82,24 @@ public struct RoutePath: Sendable {
         return hit.offset <= width ? hit.distanceAlong : nil
     }
 
-    public func coordinate(at distance: Double) -> Coordinate {
-        let d = min(max(0, distance), length)
+    /// The segment that contains a distance, by its first point.
+    private func segment(at distance: Double) -> Int {
         var low = 0, high = cumulative.count - 1
         while high - low > 1 {
             let mid = (low + high) / 2
-            if cumulative[mid] <= d { low = mid } else { high = mid }
+            if cumulative[mid] <= distance { low = mid } else { high = mid }
         }
+        return low
+    }
+
+    /// The speed limit in km/h, when it is known there.
+    public func speedLimit(at distance: Double) -> Int? {
+        speedLimits.isEmpty ? nil : speedLimits[segment(at: min(max(0, distance), length))]
+    }
+
+    public func coordinate(at distance: Double) -> Coordinate {
+        let d = min(max(0, distance), length)
+        let low = segment(at: d), high = low + 1
         let span = cumulative[high] - cumulative[low]
         let t = span > 0 ? (d - cumulative[low]) / span : 0
         let a = coordinates[low], b = coordinates[high]

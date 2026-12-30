@@ -234,7 +234,8 @@ final class TripModel {
             updateArrival(vehicle)
         case .guidance(let guidance): if phase == .driving { self.guidance = guidance }
         case .route(let path):
-            TripLog.write("route", ["km": TripLog.rounded(path.length / 1000, 1), "offRouteFor": offRouteSince.map { TripLog.rounded(now - $0, 1) }])
+            TripLog.write("route", ["km": TripLog.rounded(path.length / 1000, 1), "offRouteFor": offRouteSince.map { TripLog.rounded(now - $0, 1) },
+                                    "limitsKnown": path.speedLimits.isEmpty ? 0 : TripLog.rounded(Double(path.speedLimits.count { $0 != nil }) / Double(path.speedLimits.count), 2)])
             self.path = path
             road.show(path)
             backOnRoute()
@@ -403,9 +404,11 @@ final class TripModel {
     private func updateRoad() {
         guard let vehicle, phase == .exploring || guidance != nil else { return }
         let pace = guidance.map { $0.distanceRemaining / max($0.durationRemaining, 1) } ?? max(vehicle.speed, 14)
-        let text = road.update(.init(vehicle: vehicle, traveled: guidance?.distanceTraveled, pace: pace, timeToTurn: isOffRoute ? 0 : timeToTurn,
-                                     isBusy: suggestion != nil, isOnScreen: isOnScreen(), now: now), settings: settings)
-        if let text, settings.voice, settings.spokenWarnings { speech.sayWarning(text) }
+        let announcement = road.update(.init(vehicle: vehicle, traveled: guidance?.distanceTraveled, pace: pace, timeToTurn: isOffRoute ? 0 : timeToTurn,
+                                             isBusy: suggestion != nil, isOnScreen: isOnScreen(), now: now), settings: settings)
+        guard let announcement else { return }
+        let text = settings.voice && settings.spokenWarnings ? announcement.text : nil
+        if announcement.signal { speech.signal(then: text) } else if let text { speech.sayWarning(text) }
     }
 
     private func updateSuggestion() {

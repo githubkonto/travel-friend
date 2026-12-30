@@ -182,7 +182,13 @@
     "Fartkamera" : {
 
     },
+    "Fartkamera %@" : {
+
+    },
     "Fartkamera längre fram." : {
+
+    },
+    "Fartkamera. Sänk farten till %lld." : {
 
     },
     "Fartyg" : {
@@ -383,6 +389,12 @@
     "Listan är till för passagerare" : {
 
     },
+    "Ljudsignal vid för hög fart" : {
+
+    },
+    "Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt." : {
+
+    },
     "luft" : {
 
     },
@@ -486,6 +498,9 @@
 
     },
     "Rutten räknas inte om automatiskt på grund av avstängningen." : {
+
+    },
+    "Sänk farten" : {
 
     },
     "Senaste" : {

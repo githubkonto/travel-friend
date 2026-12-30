@@ -124,11 +124,13 @@ def summarise(path, places):
     out(f"Map moved by hand {sum(m['moved'] for m in of(lines, 'mapMoved'))} times")
 
     out("\n-- Suggestions and warnings")
-    for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "notice", "noticeClosed", "reachedStop", "parked"):
+    for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "signal", "notice", "noticeGone", "noticeClosed", "reachedStop", "parked"):
         at, e = clock(l["t"]), l["e"]
         turn = f", next turn in {l['turnS']:.0f} s" if "turnS" in l else ""
         if e == "suggested": out(f"{at} suggested {l['name'] if places else l['id']}: {l['m'] / 1000:.1f} km and {l['s'] / 60:.1f} min ahead, detour {l['detourS'] / 60:.0f} min{'' if l['exact'] else ' (estimate)'}{turn}")
-        elif e == "speedCamera": out(f"{at} speed camera {l['m']:.0f} m ahead at {l['kmh']:.0f} km/h ({l['m'] / max(l['kmh'] / 3.6, 1):.0f} s)")
+        elif e == "speedCamera": out(f"{at} speed camera {l['m']:.0f} m ahead at {l['kmh']:.0f} km/h ({l['m'] / max(l['kmh'] / 3.6, 1):.0f} s), limit there {l.get('limit', 'unknown')}, here {l.get('limitHere', 'unknown')}: {l.get('event', 'near')}")
+        elif e == "signal": out(f"{at} signal {'played' if l['plays'] else 'FAILED'} through {', '.join(l['out']) or 'nothing'}")
+        elif e == "noticeGone": out(f"{at} notice {l['key'].split('-')[0]} gone {l['m']:.0f} m before it")
         elif e == "notice": out(f"{at} " + (f"notice {l['key'].split('-')[0]}: {l['m'] / 1000:.1f} km, {l['m'] / max(l['pace'], 1) / 60:.1f} min ahead{turn}" if "key" in l else "notice gone"))
         else: out(f"{at} {e}")
 

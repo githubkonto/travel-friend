@@ -77,3 +77,18 @@ extension View {
             .shadow(color: .black.opacity(0.2), radius: 12, y: 3)
     }
 }
+
+struct SpeedLimitSign: View {
+    var limit: Int
+    var size: CGFloat
+
+    var body: some View {
+        Text(verbatim: "\(limit)")
+            .font(.system(size: size * 0.43, weight: .bold))
+            .foregroundStyle(.black)
+            .frame(width: size, height: size)
+            .background(Color(red: 1, green: 0.85, blue: 0.1), in: .circle)
+            .overlay { Circle().strokeBorder(.red, lineWidth: size * 0.11) }
+            .accessibilityLabel("Hastighetsgräns \(limit)")
+    }
+}

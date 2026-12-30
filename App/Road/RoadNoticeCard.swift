@@ -100,21 +100,41 @@ struct RoadTemperatureView: View {
     }
 }
 
+/// A speed camera close ahead. Red and larger when the car drives too fast for it.
 struct SpeedCameraPill: View {
-    var distance: Double
+    var warning: SpeedCameraWarning
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "camera.fill").font(.system(size: 20, weight: .bold))
-            VStack(alignment: .leading, spacing: -1) {
-                Text("Fartkamera").font(.system(size: 18, weight: .bold))
-                Text(verbatim: TravelFormat.distance(distance)).font(.system(size: 18, weight: .medium)).monospacedDigit()
+        Group {
+            if warning.isTooFast, let limit = warning.limit {
+                HStack(spacing: 12) {
+                    SpeedLimitSign(limit: limit, size: 54)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Sänk farten").font(.system(size: 26, weight: .bold))
+                        Text("Fartkamera \(TravelFormat.distance(warning.distance))").font(.system(size: 19, weight: .semibold)).monospacedDigit()
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(.white)
+                .padding(.leading, 10)
+                .padding(.trailing, 18)
+                .padding(.vertical, 10)
+                .background(Color(red: 0.78, green: 0.10, blue: 0.12), in: .rect(cornerRadius: 20, style: .continuous))
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "camera.fill").font(.system(size: 20, weight: .bold))
+                    VStack(alignment: .leading, spacing: -1) {
+                        Text("Fartkamera").font(.system(size: 18, weight: .bold))
+                        Text(verbatim: TravelFormat.distance(warning.distance)).font(.system(size: 18, weight: .medium)).monospacedDigit()
+                    }
+                }
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Theme.accent, in: .rect(cornerRadius: 18, style: .continuous))
             }
         }
-        .foregroundStyle(Theme.onAccent)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Theme.accent, in: .rect(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.2), radius: 8, y: 2)
         .accessibilityElement(children: .combine)
     }

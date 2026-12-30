@@ -11,8 +11,8 @@ final class RoadModel {
     private(set) var position = 0.0
     private(set) var notice: RoadNotice?
     private(set) var weather: RoadWeather?
-    /// Meters to a speed camera close ahead.
-    private(set) var speedCameraDistance: Double?
+    /// A speed camera close ahead.
+    private(set) var speedCamera: SpeedCameraWarning?
     /// Nothing is known yet, but answers are on their way.
     private(set) var isLoading = false
     /// Kinds of information that are missing or too old. The road must not be described as clear without them.
@@ -32,7 +32,7 @@ final class RoadModel {
     @ObservationIgnored private var scheduler = RoadNoticeScheduler()
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var matching: Task<Void, Never>?
-    @ObservationIgnored private var warnedCamera: (id: String, time: TimeInterval)?
+    @ObservationIgnored private var speedWatch = SpeedCameraWatch()
 
     init(source: (any RoadSource)?) { self.source = source }
 
@@ -65,8 +65,8 @@ final class RoadModel {
     /// Forgets which notices have been shown.
     func beginTrip() {
         scheduler.reset()
-        warnedCamera = nil
-        notice = nil; weather = nil; speedCameraDistance = nil
+        speedWatch = SpeedCameraWatch(config: config)
+        notice = nil; weather = nil; speedCamera = nil
     }
 
     func show(_ path: RoutePath) {
@@ -190,9 +190,15 @@ final class RoadModel {
         var now: TimeInterval
     }
 
+    /// What the driver should hear when something new came up.
+    struct Announcement: Equatable {
+        /// A sound that calls for attention, before the text.
+        var signal = false
+        var text: String?
+    }
+
     /// Call every second.
-    /// - Returns: A text to read aloud, when something new came up.
-    func update(_ moment: Moment, settings: AppSettings) -> String? {
+    func update(_ moment: Moment, settings: AppSettings) -> Announcement? {
         guard isAvailable, let path else { return nil }
         let expected = moment.traveled ?? position
         position = path.position(of: moment.vehicle.coordinate, near: expected) ?? expected
@@ -201,12 +207,20 @@ final class RoadModel {
 
         var spoken: [String] = []
         let camera = settings.speedCameraWarnings ? overview.speedCamera(ahead: position, speed: moment.vehicle.speed, config: config) : nil
-        speedCameraDistance = camera.map { $0.start - position }
-        if let camera, warnedCamera?.id != camera.item.id || moment.now - (warnedCamera?.time ?? 0) > 600 {
-            warnedCamera = (camera.item.id, moment.now)
-            TripLog.write("speedCamera", ["id": camera.item.id, "m": TripLog.rounded(camera.start - position), "kmh": TripLog.rounded(moment.vehicle.speed * 3.6)])
-            spoken.append(String(localized: "Fartkamera längre fram."))
+        // The limit often drops just before the camera. Without a route only the limit here is known.
+        let limit = camera.flatMap { path.speedLimit(at: $0.start) } ?? moment.vehicle.speedLimit
+        let event = speedWatch.update(camera, position: position, speed: moment.vehicle.speed, limit: limit, now: moment.now)
+        speedCamera = speedWatch.warning
+        if let event, let camera {
+            TripLog.write("speedCamera", ["id": camera.item.id, "event": "\(event)", "m": TripLog.rounded(camera.start - position), "kmh": TripLog.rounded(moment.vehicle.speed * 3.6),
+                                          "limit": limit, "limitHere": moment.vehicle.speedLimit])
         }
+        switch event {
+        case .near: spoken.append(String(localized: "Fartkamera längre fram."))
+        case .tooFast: if let limit { spoken.append(String(localized: "Fartkamera. Sänk farten till \(limit).")) }
+        case .stillTooFast, nil: break
+        }
+        let signal = settings.speedSignal && (event == .tooFast || event == .stillTooFast)
 
         var ready = overview
         prefetchPictures(moment, settings)
@@ -225,7 +239,7 @@ final class RoadModel {
             notice = shown
             if isNew, let shown, let text = RoadTexts.spoken(shown, from: position) { spoken.append(text) }
         }
-        return spoken.isEmpty ? nil : spoken.joined(separator: " ")
+        return spoken.isEmpty && !signal ? nil : Announcement(signal: signal, text: spoken.isEmpty ? nil : spoken.joined(separator: " "))
     }
 
     /// Fetches pictures ahead of time, so a card never opens with an empty frame.

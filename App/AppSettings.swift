@@ -15,6 +15,8 @@ final class AppSettings {
 
     var roadWarnings: Bool { didSet { store.set(roadWarnings, forKey: "roadWarnings") } }
     var speedCameraWarnings: Bool { didSet { store.set(speedCameraWarnings, forKey: "speedCameraWarnings") } }
+    /// A short sound when driving too fast towards a speed camera, also with the voice off.
+    var speedSignal: Bool { didSet { store.set(speedSignal, forKey: "speedSignal") } }
     var spokenWarnings: Bool { didSet { store.set(spokenWarnings, forKey: "spokenWarnings") } }
     var cameraPictures: CameraPictures { didSet { store.set(cameraPictures.rawValue, forKey: "cameraPictures") } }
 
@@ -27,7 +29,7 @@ final class AppSettings {
     var logged: [String: Any?] {
         ["upcomingTurns": upcomingTurns, "categories": categories.map(\.rawValue).sorted(), "liveSuggestions": liveSuggestions, "voice": voice,
          "spokenSuggestions": spokenSuggestions, "roadWarnings": roadWarnings, "speedCameraWarnings": speedCameraWarnings,
-         "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue]
+         "speedSignal": speedSignal, "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue]
     }
 
     @ObservationIgnored private let store: UserDefaults
@@ -42,6 +44,7 @@ final class AppSettings {
         spokenSuggestions = store.bool(forKey: "spokenSuggestions")
         roadWarnings = store.isOn("roadWarnings")
         speedCameraWarnings = store.isOn("speedCameraWarnings")
+        speedSignal = store.isOn("speedSignal")
         spokenWarnings = store.isOn("spokenWarnings")
         cameraPictures = store.string(forKey: "cameraPictures").flatMap(CameraPictures.init) ?? .always
     }
