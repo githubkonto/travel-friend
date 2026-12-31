@@ -18,6 +18,8 @@ public struct RoutePath: Sendable {
     public let duration: TimeInterval
     /// In km/h, one for each segment between two points. Empty when nothing is known.
     public let speedLimits: [Int?]
+    /// Where the route is on a ferry, in meters from the start.
+    public var ferries: [ClosedRange<Double>] = []
     let chunks: [Chunk]
 
     public var length: Double { cumulative.last ?? 0 }

@@ -32,11 +32,11 @@ struct SearchView: View {
                 if failed, hasAnswers {
                     // Recent destinations and contacts are still there without a connection.
                     Label("Sökningen misslyckades. Kontrollera uppkopplingen och försök igen.", systemImage: "wifi.slash")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if let unclear {
                     Text("Vi hittade inte exakt den adressen för \(unclear.name). Välj rätt träff eller ändra sökningen.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if !recents.isEmpty { recentSection }
                 if query.count >= 2 {
@@ -110,10 +110,10 @@ struct SearchView: View {
     private func row(_ name: String, detail: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 30).accessibilityHidden(true)
+                Image(systemName: symbol).font(.title2).foregroundStyle(Theme.muted).frame(width: 30).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name).font(.headline)
-                    if !detail.isEmpty { Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary) }
+                    if !detail.isEmpty { Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.muted) }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

@@ -7,6 +7,7 @@ struct RoadNoticeCard: View {
     @Environment(\.verticalSizeClass) private var height
     var notice: RoadNotice
     var position: Double
+    var pace: Double
     /// The weather at the camera, when it has a station of its own.
     var conditions: RoadConditions?
     var dismiss: () -> Void
@@ -19,6 +20,11 @@ struct RoadNoticeCard: View {
             case .slippery(let s):
                 warning(RoadTexts.title(s.item), symbol: "snowflake", color: RoadTexts.cold, detail: nil, message: s.item.surface.joined(separator: ", "))
             case .camera(let c): camera(c)
+            case .ferry(let f):
+                let next = f.item.departures(after: notice.arrival(from: position, pace: pace))
+                warning(RoadTexts.name(f.item), symbol: "ferry.fill", color: RoadsideStyle.ferry,
+                        detail: next.first.map { String(localized: "avgår \(TravelFormat.clock($0.leaves))") },
+                        message: next.count > 1 ? String(localized: "Därefter \(RoadTexts.departures(Array(next.dropFirst()), count: 2))") : nil)
             }
         }
         .background(Theme.surface(scheme))
@@ -37,7 +43,7 @@ struct RoadNoticeCard: View {
                 Text(title).font(.system(size: 25, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
                 Text(verbatim: [RoadTexts.distance(notice.start, from: position), detail].compactMap(\.self).joined(separator: " · "))
                     .font(.system(size: 20, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-                if let message, !message.isEmpty { Text(message).font(.system(size: 17)).foregroundStyle(.secondary).lineLimit(2) }
+                if let message, !message.isEmpty { Text(message).font(.system(size: 17)).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
@@ -55,7 +61,7 @@ struct RoadNoticeCard: View {
                 Text(RoadTexts.distance(camera.start, from: position)).font(.system(size: 22, weight: .bold)).monospacedDigit().fixedSize()
                 Text(camera.item.name).font(.system(size: 18, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(RoadTexts.age(camera.item.takenAt)).font(.system(size: 16)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                Text(RoadTexts.age(camera.item.takenAt)).font(.system(size: 16)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

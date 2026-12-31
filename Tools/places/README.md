@@ -21,3 +21,7 @@ The score reflects type, length and number of language versions of the Wikipedia
 - Wikimedia allows 10 requests a minute from anonymous clients, so the first full build is slow. Set `PLACES_CONTACT`
   to an email or URL to be allowed 200 a minute. The address is sent to Wikimedia with every request.
 - Pictures without a known creator are left out.
+
+`build_borders.py` creates `App/Resources/roadside.json` from the same OpenStreetMap file, without any online questions: the borders of
+municipalities and counties, chargers of at least 50 kW, and the harbors of Trafikverket's ferries. It lists harbors it could not place;
+for those, the app shows departures in both directions.

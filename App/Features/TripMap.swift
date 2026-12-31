@@ -14,15 +14,18 @@ struct TripMap: View {
     /// Room for the trip bar and the card above it, on a phone held upright. nil without a card.
     private var cardSpace: CGFloat? {
         if let notice = trip.road.notice {
+            if case .ferry = notice { return 270 }
             guard let conditions = trip.road.conditions(for: notice) else { return 330 }
             return conditions.remarks.isEmpty ? 385 : 420
         }
-        return trip.suggestion.map { $0.place.category == .food ? 355 : 330 }
+        if let suggestion = trip.suggestion { return suggestion.place.category == .food || suggestion.opening.isOpen ? 355 : 330 }
+        return trip.pause != nil ? 340 : trip.showsDetails ? 270 : nil
     }
 
     var body: some View {
         if let backend = trip.backend as? MapboxBackend {
-            MapboxTripMap(backend: backend, places: trip.places, incidents: trip.road.overview.incidents.map(\.item).filter(\.isSerious), follows: trip.phase != .planning,
+            MapboxTripMap(backend: backend, places: trip.places, incidents: trip.road.overview.incidents.map(\.item).filter(\.isSerious),
+                          restAreas: trip.road.overview.restAreas.map(\.item), chargers: trip.road.overview.chargers.map(\.item), follows: trip.phase != .planning,
                           cardSpace: cardSpace, overview: trip.phase == .driving ? trip.settings.tripOverview : .figures, isExploring: trip.phase == .exploring, isOffRoute: trip.isOffRoute, isMoved: $isMoved, select: select)
         } else {
             #if DEBUG
@@ -37,10 +40,13 @@ private struct MapboxTripMap: UIViewRepresentable {
     private static let night = StyleURI(rawValue: "mapbox://styles/mapbox/navigation-night-v1") ?? .dark
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var height
     var backend: MapboxBackend
     var places: [PlaceCandidate]
     var incidents: [RoadIncident]
+    var restAreas: [RestArea]
+    var chargers: [Charger]
     var follows: Bool
     var cardSpace: CGFloat?
     var overview: AppSettings.TripOverview
@@ -125,8 +131,10 @@ private struct MapboxTripMap: UIViewRepresentable {
         state.setMoved = { if isMoved != $0 { isMoved = $0 } }
         let resumes = state.isMoved && !isMoved
         state.isMoved = isMoved
-        if state.scheme != scheme {
+        // When the app is hidden, iOS takes pictures of it both light and dark. Loading a map style for each of them stops the app for almost a second.
+        if state.scheme != scheme, state.scheme == nil || scenePhase != .background {
             state.scheme = scheme
+            TripLog.write("mapStyle", ["night": scheme == .dark])
             view.mapView.mapboxMap.loadStyle(scheme == .dark ? Self.night : Self.day) { [weak view] _ in
                 MainActor.assumeIsolated { if let map = view?.mapView.mapboxMap { Self.hideSurroundingTraffic(map) } }
             }
@@ -164,10 +172,16 @@ private struct MapboxTripMap: UIViewRepresentable {
         } else if resumes, let routes = backend.plannedRoutes.value {
             state.show(routes, in: view)
         }
-        let ids = places.map { String($0.id) } + incidents.map(\.id)
+        let roadside = restAreas.map { ("rest" + $0.id, $0.coordinate, PinImage.rest) } + chargers.map { ("charger" + $0.id, $0.coordinate, PinImage.charger) }
+        let ids = places.map { String($0.id) } + incidents.map(\.id) + roadside.map(\.0)
         guard state.shown != ids else { return }
         state.shown = ids
-        state.pins?.annotations = places.map { candidate in
+        // The places come last, so that they are drawn on top.
+        state.pins?.annotations = roadside.map { id, coordinate, image in
+            var pin = PointAnnotation(id: id, coordinate: coordinate.clLocation)
+            pin.image = image
+            return pin
+        } + places.map { candidate in
             var pin = PointAnnotation(id: String(candidate.id), coordinate: candidate.place.coordinate.clLocation)
             pin.image = .init(image: PinImage.image(for: candidate.place), name: "place-\(candidate.place.category.rawValue)-\(candidate.place.kind)")
             pin.tapHandler = { _ in select(candidate); return true }
@@ -184,6 +198,9 @@ private struct MapboxTripMap: UIViewRepresentable {
 @MainActor private enum PinImage {
     static var cache: [String: UIImage] = [:]
 
+    static var rest: PointAnnotation.Image { .init(image: image("rest", symbol: "parkingsign", color: RoadsideStyle.rest, size: 24), name: "rest") }
+    static var charger: PointAnnotation.Image { .init(image: image("charger", symbol: "bolt.fill", color: RoadsideStyle.charger, size: 24), name: "charger") }
+
     static func image(for place: Place) -> UIImage {
         image(place.category.rawValue + place.kind, symbol: PlaceKindStyle(place).symbol, color: place.category.color)
     }
@@ -192,14 +209,14 @@ private struct MapboxTripMap: UIViewRepresentable {
         image("incident" + kind.rawValue, symbol: RoadTexts.symbol(kind), color: RoadTexts.color(kind))
     }
 
-    private static func image(_ key: String, symbol: String, color: Color) -> UIImage {
+    private static func image(_ key: String, symbol: String, color: Color, size: CGFloat = 34) -> UIImage {
         if let known = cache[key] { return known }
         let pin = Image(systemName: symbol)
-            .font(.system(size: 16, weight: .bold))
+            .font(.system(size: size * 0.47, weight: .bold))
             .foregroundStyle(.white)
-            .frame(width: 34, height: 34)
+            .frame(width: size, height: size)
             .background(color, in: .circle)
-            .overlay { Circle().strokeBorder(.white, lineWidth: 2.5) }
+            .overlay { Circle().strokeBorder(.white, lineWidth: size > 30 ? 2.5 : 2) }
         let renderer = ImageRenderer(content: pin)
         renderer.scale = 3
         let image = renderer.uiImage ?? UIImage()

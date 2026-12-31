@@ -15,7 +15,7 @@ struct PrimaryButton: View {
                 if let symbol { Image(systemName: symbol) }
                 Text(title)
             }
-            .font(.system(size: 20, weight: .bold))
+            .font(.title3.bold())
             .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity, minHeight: Theme.driveTarget)
             .background(Theme.accent, in: .rect(cornerRadius: 16, style: .continuous))

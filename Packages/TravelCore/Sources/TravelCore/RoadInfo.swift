@@ -95,6 +95,40 @@ public struct SpeedCamera: Identifiable, Hashable, Sendable, Codable {
     public var bearing: Double
 }
 
+/// A rest area with toilets and tables, kept by Trafikverket.
+public struct RestArea: Identifiable, Hashable, Sendable, Codable {
+    public enum Facility: String, Sendable, Codable, CaseIterable { case toilet, picnicFacilities, playground, dumpingStation }
+
+    public var id: String
+    public var name: String
+    public var coordinate: Coordinate
+    public var isOpen: Bool
+    /// Some of it is out of order.
+    public var isLimited = false
+    public var facilities: Set<Facility>
+    public var description: String?
+    /// To the left of a road with separated directions. Many of those can only be reached from the other direction, but not all.
+    public var isAcross = false
+}
+
+/// A road ferry run by Trafikverket.
+public struct Ferry: Identifiable, Hashable, Sendable, Codable {
+    public var id: Int
+    public var name: String
+    /// The middle of the crossing.
+    public var coordinate: Coordinate
+}
+
+public struct FerryDeparture: Identifiable, Hashable, Sendable, Codable {
+    public var id: Int
+    public var ferry: Int
+    public var leaves: Date
+    public var from: String
+    public var to: String
+    /// Has to be called for in advance.
+    public var isOnRequest: Bool
+}
+
 /// A warning from SMHI for an area.
 public struct WeatherWarning: Identifiable, Hashable, Sendable, Codable {
     public enum Level: Int, Sendable, Codable, Comparable {
@@ -137,6 +171,14 @@ public struct RoadInfo: Sendable {
     public var cameras: [RoadCamera] = []
     public var speedCameras: [SpeedCamera] = []
     public var warnings: [WeatherWarning] = []
+    public var restAreas: [RestArea] = []
+    public var ferries: [Ferry] = []
+    /// In order of time.
+    public var departures: [FerryDeparture] = []
+    /// Comes with the app, not from a feed.
+    public var chargers: [Charger] = []
+    /// Where the ferries leave from, by name. Trafikverket only gives the names, so the positions come with the app.
+    public var harbors: [Harbor] = []
     /// Where the stretches run, by their id.
     private var lines: [String: [Coordinate]] = [:]
     public init() {}
@@ -154,6 +196,9 @@ public struct RoadInfo: Sendable {
         case .cameras: cameras = try RoadFeed.readCameras(data)
         case .speedCameras: speedCameras = try RoadFeed.readSpeedCameras(data)
         case .warnings: warnings = try RoadFeed.readWarnings(data)
+        case .restAreas: restAreas = try RoadFeed.readRestAreas(data)
+        case .ferries: ferries = try RoadFeed.readFerries(data)
+        case .departures: departures = try RoadFeed.readDepartures(data)
         }
         if feed == .conditions || feed == .stretchLines {
             for i in stretches.indices { stretches[i].line = lines[stretches[i].id] ?? [] }
@@ -169,6 +214,9 @@ public struct RoadInfo: Sendable {
         case .cameras: cameras = []
         case .speedCameras: speedCameras = []
         case .warnings: warnings = []
+        case .restAreas: restAreas = []
+        case .ferries: ferries = []
+        case .departures: departures = []
         }
     }
 }

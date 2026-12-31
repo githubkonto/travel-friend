@@ -11,7 +11,7 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
    To run on an iPhone, also set `DEVELOPMENT_TEAM` there. A team or build setting chosen in Xcode is lost the next time
    `xcodegen` runs; settings for everyone belong in `project.yml`.
 4. For road temperature, incidents, speed cameras and road cameras: a free key from <https://data.trafikverket.se>, as
-   `TRAFIKVERKET_KEY` in the same file. Without it the app works but leaves these out.
+   `TRAFIKVERKET_KEY` in the same file. Without it the app works but leaves these out, and also rest areas and ferries.
 5. `xcodegen && open TravelFriend.xcodeproj`
 
 ## Layout
@@ -33,7 +33,7 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 Launch arguments in debug builds: `-demo` runs a scripted drive without Mapbox, with `-screen plan|detail|drive|explore`,
 `-pace <times faster>`, `-demoSpeed <km/h>` (the limit is 80) and `-landscape YES`. `-simulateFrom <lat,lon>` uses Mapbox with a simulated car, with `-goal <lat,lon>`
 and `-goalName <name>` for the destination. `-deadZone <from,to>` takes away the connection between those seconds of a trip, or from the start of the app when `<from>` is 0.
-`-clock <12:30>` decides which places are open. `-roadOffline YES` makes the road information of the demo unreachable.
+`-clock <12:30>` decides which places are open. `-pauseAfter <seconds>` suggests a pause early, and `-ferry YES` puts a ferry on the demo road. `-roadOffline YES` makes the road information of the demo unreachable.
 
 Preview suggestions along a rough route:
 
@@ -48,6 +48,13 @@ Only pictures from road cameras are fetched one by one. Data that is too old is 
 Incidents are shown but not avoided: the route is not changed because of them.
 
 The key is part of the app and can be extracted from it. Put a small server in between before publishing in the App Store.
+
+Rest areas, ferries and their departures come from Trafikverket too. Departures are only asked for when the route has a ferry, and then
+for all ferries, so the question does not tell where the car is going. The data does not say which direction a rest area is for: those to
+the left of a road with separated directions are marked in the list, and a pause is only suggested when Mapbox confirms a short detour.
+
+Borders of municipalities and counties, fast chargers and the positions of the ferry harbors are in `App/Resources/roadside.json`, made from
+OpenStreetMap by `Tools/places/build_borders.py`. Chargers are as complete as OpenStreetMap, and nothing tells whether one is free or broken.
 
 ## Contacts and recent destinations
 
@@ -66,5 +73,5 @@ The files hold the whole journey, including where it began and ended. The batter
 ## Data credits
 
 Places © OpenStreetMap contributors (ODbL). Facts from Wikidata (CC0). Texts from Swedish Wikipedia (CC BY-SA).
-Pictures from Wikimedia Commons, credited one by one in the app.
+Borders and chargers © OpenStreetMap contributors (ODbL). Pictures from Wikimedia Commons, credited one by one in the app.
 Road information from Trafikverket (CC0). Weather warnings from SMHI (CC BY 4.0).

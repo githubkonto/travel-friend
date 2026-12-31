@@ -73,11 +73,40 @@
         }
       }
     },
+    "%@ om %@. Nästa avgång du hinner med går %@." : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ om %2$@. Nästa avgång du hinner med går %3$@."
+          }
+        }
+      }
+    },
     "%@ omväg" : {
+
+    },
+    "%@ utan paus" : {
 
     },
     "%lld km" : {
 
+    },
+    "%lld km/h" : {
+
+    },
+    "%lld kW" : {
+
+    },
+    "%lld kW · %lld uttag" : {
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld kW · %2$lld uttag"
+          }
+        }
+      }
     },
     "%lld m/s" : {
 
@@ -128,6 +157,9 @@
         }
       }
     },
+    "avgår %@" : {
+
+    },
     "Avsluta resan" : {
 
     },
@@ -162,6 +194,9 @@
     "Bilder från vägkameror" : {
 
     },
+    "bord" : {
+
+    },
     "byar %lld" : {
 
     },
@@ -174,6 +209,12 @@
     "Daggpunkt" : {
 
     },
+    "Därefter %@" : {
+
+    },
+    "delvis stängd" : {
+
+    },
     "Det tar längre tid än vanligt. Uppkopplingen kan vara dålig." : {
 
     },
@@ -183,7 +224,13 @@
     "Djurpark" : {
 
     },
+    "du är där %@" : {
+
+    },
     "Du är framme" : {
+
+    },
+    "Efter knappt två timmar utan paus föreslås nästa rastplats. Med elbil visas snabbladdare på minst 50 kW nära vägen." : {
 
     },
     "En del uppgifter saknas" : {
@@ -193,6 +240,9 @@
 
     },
     "Familj och aktiviteter" : {
+
+    },
+    "Färja" : {
 
     },
     "Fartkamera" : {
@@ -222,6 +272,12 @@
     "Fordon på vägen" : {
 
     },
+    "Före beräknat" : {
+
+    },
+    "Föreslå paus" : {
+
+    },
     "Fornlämning" : {
 
     },
@@ -241,6 +297,9 @@
 
     },
     "Framme" : {
+
+    },
+    "från %@" : {
 
     },
     "Fyr" : {
@@ -294,6 +353,9 @@
     "Historisk byggnad" : {
 
     },
+    "I tid" : {
+
+    },
     "Industriminne" : {
 
     },
@@ -322,6 +384,9 @@
 
     },
     "Jag är passagerare, visa mer" : {
+
+    },
+    "Jag kör elbil" : {
 
     },
     "Kafé" : {
@@ -363,6 +428,12 @@
     "Kör hit" : {
 
     },
+    "Kört" : {
+
+    },
+    "Körtid" : {
+
+    },
     "Kvar" : {
 
     },
@@ -396,6 +467,12 @@
     "Läs upp varningar" : {
 
     },
+    "latrintömning" : {
+
+    },
+    "lekplats" : {
+
+    },
     "Lekplats" : {
 
     },
@@ -408,7 +485,7 @@
     "Ljudsignal vid för hög fart" : {
 
     },
-    "Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt." : {
+    "Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt. Notisen kommer vid allvarliga händelser, när skärmen är släckt eller en annan app visas." : {
 
     },
     "luft" : {
@@ -417,7 +494,13 @@
     "Luftfuktighet" : {
 
     },
+    "måste kallas i förväg" : {
+
+    },
     "Mat och fika" : {
+
+    },
+    "Medelfart" : {
 
     },
     "Minigolf" : {
@@ -427,6 +510,9 @@
 
     },
     "Mot %@" : {
+
+    },
+    "Mot beräknat" : {
 
     },
     "Museum" : {
@@ -451,6 +537,9 @@
 
     },
     "Normalt väglag" : {
+
+    },
+    "Notis när appen inte syns" : {
 
     },
     "Ny väg visas så snart det finns uppkoppling" : {
@@ -489,6 +578,9 @@
     "Platser" : {
 
     },
+    "Platser, kommungränser och snabbladdare: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen, rastplatser och färjor: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox." : {
+
+    },
     "Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox." : {
 
     },
@@ -496,6 +588,15 @@
 
     },
     "Räknar ut vägen" : {
+
+    },
+    "Rast och laddning" : {
+
+    },
+    "Rastplats %@" : {
+
+    },
+    "Rastplatser" : {
 
     },
     "Regn" : {
@@ -531,6 +632,9 @@
     "Sänk farten" : {
 
     },
+    "Senare än beräknat" : {
+
+    },
     "Senaste" : {
 
     },
@@ -541,6 +645,9 @@
 
     },
     "Skadad väg" : {
+
+    },
+    "Skylt vid kommun- och länsgräns" : {
 
     },
     "Slott" : {
@@ -582,10 +689,22 @@
     "Stäng" : {
 
     },
+    "Stängd" : {
+
+    },
+    "Stänger detaljerna" : {
+
+    },
     "Stängt när du är framme" : {
 
     },
+    "Start" : {
+
+    },
     "Starta" : {
+
+    },
+    "Stillastående" : {
 
     },
     "Stoppet kunde inte läggas till" : {
@@ -613,6 +732,12 @@
 
     },
     "Tillagd" : {
+
+    },
+    "Tillåt notiser i Inställningar" : {
+
+    },
+    "toalett" : {
 
     },
     "Underkylt regn" : {
@@ -699,6 +824,9 @@
     "Vägledning" : {
 
     },
+    "vänster sida" : {
+
+    },
     "Varna för fartkameror" : {
 
     },
@@ -729,7 +857,13 @@
     "vind" : {
 
     },
+    "Visa %lld till" : {
+
+    },
     "Visa alla bilder från vägkameror: %lld" : {
+
+    },
+    "Visa detaljer om resan" : {
 
     },
     "Visa hela rutten" : {

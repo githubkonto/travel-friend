@@ -17,7 +17,7 @@ private final class FakeBackend: NavigationBackend {
     var answersLeft = Int.max
     private(set) var hanging = 0
     // Along Omberg, past Alvastra, to Vadstena and Motala.
-    let path = RoutePath(coordinates: [(58.235, 14.655), (58.290, 14.672), (58.345, 14.715), (58.446, 14.888), (58.538, 15.036)]
+    var path = RoutePath(coordinates: [(58.235, 14.655), (58.290, 14.672), (58.345, 14.715), (58.446, 14.888), (58.538, 15.036)]
         .map { Coordinate(latitude: $0.0, longitude: $0.1) }, duration: 2_000)!
 
     func planRoutes(to stops: [Stop]) async throws -> [RouteOption] {
@@ -330,6 +330,9 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         case .cameras: ("Camera", "")
         case .speedCameras: ("TrafficSafetyCamera", #"{"Id":"1","Bearing":200,"Geometry":{"WGS84":"POINT (14.672 58.290)"}}"#)
         case .warnings: ("", "")
+        case .restAreas: ("Parking", #"{"Id":"1","Name":"Omberg","OpenStatus":"open","Geometry":{"WGS84":"POINT (14.7152 58.3450)"},"Equipment":[{"Type":"toilet"}]}"#)
+        case .ferries: ("FerryRoute", #"{"Id":7,"Name":"Testleden","Geometry":{"WGS84":"POINT (14.888 58.446)"}}"#)
+        case .departures: ("FerryAnnouncement", #"{"Id":1,"DepartureTime":"\#(Date.now.addingTimeInterval(3_600).formatted(.iso8601))","FromHarbor":{"Name":"A"},"ToHarbor":{"Name":"B"},"Route":{"Id":7}}"#)
         }
         return Data((feed == .warnings ? "[]" : #"{"RESPONSE":{"RESULT":[{"\#(type)":[\#(item)]}]}}"#).utf8)
     }
@@ -376,7 +379,7 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
     @Test func aNewPlanAsksAgainAtOnce() async throws {
         source.failing = Set(RoadFeed.allCases)
         await trip.plan(to: motala)
-        try await wait { !road.isLoading && road.missing.count == RoadFeed.allCases.count }
+        try await wait { !road.isLoading && road.missing == Set(RoadFeed.allCases.filter(\.isAboutSafety)) }
         trip.cancelPlan()
         source.failing = []
         await trip.plan(to: motala)
@@ -461,6 +464,131 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         settings.speedSignal = false
         model.beginTrip()
         #expect(drive(450, 75, at: 100)?.signal == false)
+    }
+
+    /// A trip with the file of borders, chargers and harbors, and without places that would be suggested first.
+    private func quietTrip(_ change: (inout SuggestionConfig) -> Void = { _ in }) -> TripModel {
+        var config = SuggestionConfig()
+        change(&config)
+        settings.liveSuggestions = false
+        settings.roadWarnings = false
+        return TripModel(backend: backend, settings: settings, database: Bundle.main.url(forResource: "places", withExtension: "sqlite"),
+                         road: RoadModel(source: source, roadside: Bundle.main.url(forResource: "roadside", withExtension: "json")), config: config)
+    }
+
+    @Test func detailsAreShownOnlyWhileDrivingAndGoAwayWhenClosed() async throws {
+        await trip.plan(to: motala)
+        trip.showDetails()
+        #expect(!trip.showsDetails)
+        trip.startTrip()
+        backend.drive()
+        trip.showDetails()
+        #expect(trip.showsDetails && trip.times.started != nil && trip.times.expectedArrival != nil)
+        trip.hideDetails()
+        #expect(!trip.showsDetails)
+    }
+
+    @Test func aStopTheDriverChoseIsNotADelay() async throws {
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        let expected = try #require(trip.times.expectedArrival)
+        await trip.toggle(Stop(name: "Omberg", coordinate: Coordinate(latitude: 58.3450, longitude: 14.7152)))
+        #expect(backend.updatedStops.last?.count == 2)
+        backend.onEvent?(.route(backend.path))
+        backend.onEvent?(.guidance(Guidance(steps: [], stepIndex: 0, stepDistanceRemaining: 9_000, stepDurationRemaining: 600,
+                                            distanceRemaining: 40_000, durationRemaining: 2_600, distanceTraveled: 0)))
+        #expect(trip.times.expectedArrival == expected.addingTimeInterval(600))
+        // The same button takes the stop away again.
+        await trip.toggle(Stop(name: "Omberg", coordinate: Coordinate(latitude: 58.3450, longitude: 14.7152)))
+        #expect(backend.updatedStops.last?.map(\.name) == ["Motala"])
+    }
+
+    @Test func aPauseIsSuggestedAfterALongDrive() async throws {
+        let trip = quietTrip { $0.pauseAfter = 1; $0.pauseMinimumTimeLeft = 0 }
+        backend.detour = 90
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await wait { !trip.road.overview.restAreas.isEmpty }
+        try await Task.sleep(for: .seconds(1.2))
+        #expect(trip.pause == nil, "the car has not reported any time yet")
+        backend.drive(traveled: 2_030)
+        try await wait { trip.pause != nil }
+        #expect(trip.pause?.area.item.name == "Omberg")
+        await trip.acceptPause()
+        #expect(trip.pause == nil && backend.updatedStops.last?.first?.name == "Rastplats Omberg")
+    }
+
+    @Test func aRestAreaThatIsHardToReachIsNotSuggested() async throws {
+        let trip = quietTrip { $0.pauseAfter = 1; $0.pauseMinimumTimeLeft = 0 }
+        backend.detour = 700
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await wait { !trip.road.overview.restAreas.isEmpty }
+        try await Task.sleep(for: .seconds(1.2))
+        backend.drive(traveled: 2_030)
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(trip.pause == nil)
+    }
+
+    @Test func aNewMunicipalityIsShownUnlessTurnedOff() async throws {
+        let trip = quietTrip()
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await wait { trip.road.weather != nil }
+        try await Task.sleep(for: .seconds(1.2))
+        #expect(trip.road.border == nil, "not where the trip starts")
+        let vadstena = trip.road.overview.restAreas.isEmpty ? 25_000 : backend.path.project(Coordinate(latitude: 58.43, longitude: 14.86)).distanceAlong
+        backend.drive(traveled: vadstena)
+        try await wait { trip.road.border != nil }
+        #expect(trip.road.border?.municipality.name == "Vadstena kommun" && trip.road.border?.entersCounty == false)
+        settings.showsBorders = false
+        try await wait { trip.road.border == nil }
+    }
+
+    @Test func chargersAreOnlyForElectricCars() async throws {
+        let trip = quietTrip()
+        await trip.plan(to: motala)
+        try await wait { !trip.road.overview.restAreas.isEmpty }
+        #expect(trip.road.overview.chargers.isEmpty)
+        trip.cancelPlan()
+        settings.electricCar = true
+        await trip.plan(to: motala)
+        try await wait { !trip.road.overview.chargers.isEmpty }
+        #expect(trip.road.overview.chargers.allSatisfy { $0.item.kw >= 50 })
+    }
+
+    @Test func aFerryOnTheRouteIsToldWithItsDepartures() async throws {
+        settings.liveSuggestions = false
+        source.failing = [.incidents]
+        let start = backend.path.project(Coordinate(latitude: 58.446, longitude: 14.888)).distanceAlong
+        backend.path.ferries = [start...(start + 1_500)]
+        await trip.plan(to: motala)
+        try await wait { road.overview.ferries.first?.item.departures.count == 1 }
+        #expect(!road.missing.contains(.departures))
+        trip.startTrip()
+        backend.drive(traveled: start - 6_000)
+        try await wait { road.notice != nil }
+        guard case .ferry(let ferry) = road.notice else { Issue.record("\(String(describing: road.notice))"); return }
+        #expect(ferry.item.ferry?.name == "Testleden")
+    }
+
+    @Test func aHiddenAppNotifiesOnceWhenAskedTo() async throws {
+        settings.notifications = true
+        var sent: [String] = []
+        road.notifier.deliver = { id, _, text in sent.append(id + text) }
+        await trip.plan(to: motala)
+        trip.isOnScreen = { false }
+        trip.startTrip()
+        backend.drive()
+        try await wait { !sent.isEmpty }
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(sent.count == 1 && road.notifier.hasSent)
+        trip.isOnScreen = { true }
+        try await wait { !road.notifier.hasSent }
     }
 
     @Test func withoutADestinationTheRoadAheadIsFollowed() async throws {

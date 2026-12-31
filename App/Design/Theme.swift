@@ -27,6 +27,10 @@ enum Theme {
     static func driven(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.45, green: 0.72, blue: 0.98) : Color(red: 0.10, green: 0.42, blue: 0.72)
     }
+    /// Labels and details. Clearer than the grey of the system, which is hard to read in sunlight.
+    static let muted = Color(uiColor: UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor(red: 0.70, green: 0.73, blue: 0.78, alpha: 1) : UIColor(red: 0.35, green: 0.38, blue: 0.43, alpha: 1)
+    })
     static func subtle(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.19, green: 0.22, blue: 0.26) : Color(red: 0.92, green: 0.94, blue: 0.96)
     }

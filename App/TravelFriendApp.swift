@@ -27,8 +27,14 @@ struct TravelFriendApp: App {
         #else
         if MapboxBackend.hasToken { backend = MapboxBackend() }
         #endif
-        let road = RoadModel(source: roadSource)
-        let trip = backend.map { TripModel(backend: $0, settings: settings, database: database, road: road) }
+        let road = RoadModel(source: roadSource, roadside: Bundle.main.url(forResource: "roadside", withExtension: "json"))
+        var config = SuggestionConfig()
+        #if DEBUG
+        // `-pauseAfter 60` suggests a pause after that many seconds.
+        let pauseAfter = UserDefaults.standard.double(forKey: "pauseAfter")
+        if pauseAfter > 0 { config.pauseAfter = pauseAfter; config.pauseMinimumTimeLeft = 0 }
+        #endif
+        let trip = backend.map { [config] in TripModel(backend: $0, settings: settings, database: database, road: road, config: config) }
         _trip = State(initialValue: trip)
         #if DEBUG
         // `-clock 12:30` tells which places are open at that time today.

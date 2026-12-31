@@ -20,6 +20,10 @@ public struct RoadOverview: Sendable {
     public var cameras: [OnRoad<RoadCamera>] = []
     public var speedCameras: [OnRoad<SpeedCamera>] = []
     public var warnings: [OnRoad<WeatherWarning>] = []
+    public var restAreas: [OnRoad<RestArea>] = []
+    public var chargers: [OnRoad<Charger>] = []
+    /// Where the route takes a ferry.
+    public var ferries: [OnRoad<FerryPassage>] = []
     /// What the weather station at a camera measures. Missing for cameras without a station of their own.
     public var conditions: [OnRoad<RoadCamera>.ID: RoadConditions] = [:]
     public init() {}
@@ -35,6 +39,20 @@ public struct RoadOverview: Sendable {
         if let near, abs(near.start - camera.start) < config.weatherReach, near.item.isWintry(below: config.coldRoad) { return true }
         if stretches.contains(where: { $0.item.isSlippery && $0.start <= camera.start && $0.end >= camera.start }) { return true }
         return incidents.contains { $0.item.isSerious && $0.start - 3_000 <= camera.start && $0.end + 3_000 >= camera.start }
+    }
+}
+
+/// A ferry on the route, with its departures when Trafikverket runs it.
+public struct FerryPassage: Identifiable, Hashable, Sendable {
+    /// 0 for the first ferry on the route.
+    public var id: Int
+    public var ferry: Ferry?
+    /// Towards the other side, in order of time.
+    public var departures: [FerryDeparture] = []
+
+    /// The ones the car can catch when it is there at `arrival`.
+    public func departures(after arrival: Date, config: SuggestionConfig = .init()) -> [FerryDeparture] {
+        departures.filter { $0.leaves >= arrival.addingTimeInterval(config.ferryMargin) }
     }
 }
 
@@ -96,6 +114,20 @@ public struct RoadMatcher: Sendable {
         }
         result.stretches = place(info.stretches.filter { $0.line.count > 1 }) { overlaps($0.line, sameDirection: false, atLeast: config.roadLineOverlap) }
         result.warnings = place(info.warnings.filter { ($0.end ?? .distantFuture) > date && $0.start < date.addingTimeInterval(path.duration) }, inside)
+        result.restAreas = beside(info.restAreas, width: config.restAreaWidth, at: \.coordinate).map { area in
+            var area = area
+            area.item.isAcross = isAcross(area)
+            return area
+        }
+        result.chargers = beside(info.chargers, width: config.chargerWidth, at: \.coordinate)
+        result.ferries = path.ferries.enumerated().map { index, range in
+            let middle = path.coordinate(at: (range.lowerBound + range.upperBound) / 2)
+            let ferry = info.ferries.filter { $0.coordinate.distance(to: middle) <= config.ferryWidth }
+                .min { $0.coordinate.distance(to: middle) < $1.coordinate.distance(to: middle) }
+            let from = path.coordinate(at: range.lowerBound), to = path.coordinate(at: range.upperBound)
+            let departures = info.departures.filter { $0.ferry == ferry?.id && info.leads($0, from: from, to: to) != false }
+            return OnRoad(item: FerryPassage(id: index, ferry: ferry, departures: departures), start: range.lowerBound, end: range.upperBound, pass: 0)
+        }
         return result
     }
 
@@ -140,6 +172,23 @@ public struct RoadMatcher: Sendable {
             }
         }
         return result.map(\.distanceAlong)
+    }
+
+    /// What lies beside the path, at the nearest point of it.
+    private func beside<Item>(_ items: [Item], width: Double, at place: (Item) -> Coordinate) -> [OnRoad<Item>] {
+        let area = BoundingBox(containing: path.coordinates, margin: width)
+        return items.compactMap { item in
+            let point = place(item)
+            guard area.contains(point) else { return nil }
+            let hit = path.project(point)
+            return hit.offset <= width ? OnRoad(item: item, start: hit.distanceAlong, end: hit.distanceAlong, pass: 0) : nil
+        }.sorted { $0.start < $1.start }
+    }
+
+    private func isAcross(_ area: OnRoad<RestArea>) -> Bool {
+        guard let limit = path.speedLimit(at: area.start), limit >= config.dividedRoadLimit else { return false }
+        let turn = (path.coordinate(at: area.start).bearing(to: area.item.coordinate) - heading(at: area.start) + 360).truncatingRemainder(dividingBy: 360)
+        return turn >= 180
     }
 
     /// The parts of the path that follow a line, rather than cross it.
@@ -189,6 +238,19 @@ public struct RoadMatcher: Sendable {
 }
 
 extension RoadInfo {
+    /// Whether a departure goes from one shore to the other and not back. nil when the harbor is not known.
+    func leads(_ departure: FerryDeparture, from: Coordinate, to: Coordinate) -> Bool? {
+        func isAtStart(_ name: String) -> Bool? {
+            var nearest = (distance: 8_000.0, isAtStart: Bool?.none)
+            for harbor in harbors where harbor.name == name {
+                let start = harbor.coordinate.distance(to: from), end = harbor.coordinate.distance(to: to)
+                if min(start, end) < nearest.distance { nearest = (min(start, end), start < end) }
+            }
+            return nearest.isAtStart
+        }
+        return isAtStart(departure.from) ?? isAtStart(departure.to).map { !$0 }
+    }
+
     /// Without a destination there is no route to look along. The road the car is on, followed ahead, takes its place.
     /// - Returns: A short line straight ahead when the car is on a small road that Trafikverket does not describe.
     public func roadAhead(of position: Coordinate, course: Double, speed: Double, reach: Double = 60_000, config: SuggestionConfig = .init()) -> RoutePath? {

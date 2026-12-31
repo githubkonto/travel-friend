@@ -170,6 +170,19 @@ import Testing
         #expect(try suggested(at: 6) == [1, 3])
     }
 
+    @Test func aClosedMuseumIsLeftOutButNotAChurch() throws {
+        var museum = place(1, 58.2, 15, kind: "museum"), church = place(2, 58.2, 15, kind: "church"), silent = place(3, 58.2, 15, kind: "museum")
+        museum.openingHours = "Mo-Su 11:00-16:00"; church.openingHours = "Mo-Su 11:00-16:00"
+        silent.openingHours = nil
+        let store = try makeStore([museum, church, silent])
+        func listed(at hour: Int) throws -> Set<Int64> {
+            let now = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: hour))!
+            return Set(try CorridorSearch(store: store).candidates(along: northRoute(), now: now).filter { SuggestionRanker().isWorthwhile($0, minimum: 0.4) }.map(\.id))
+        }
+        #expect(try listed(at: 12) == [1, 2, 3])
+        #expect(try listed(at: 20) == [2, 3], "nothing is known about the hours of the third")
+    }
+
     @Test func searchReadsHoursAndLeavesFastFoodOut() throws {
         var open = place(1, 58.2, 15, score: 0.1, category: .food), closed = open, fast = open
         open.openingHours = "24/7"

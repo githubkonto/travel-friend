@@ -54,6 +54,7 @@ struct RootView: View {
 }
 
 struct ArrivedView: View {
+    @State private var arrivedAt = Date.now
     @Environment(TripModel.self) private var trip
     @Environment(\.colorScheme) private var scheme
 
@@ -63,7 +64,8 @@ struct ArrivedView: View {
             VStack(spacing: 14) {
                 Image(systemName: "flag.checkered").font(.system(size: 40, weight: .bold)).foregroundStyle(Theme.accent)
                 Text("Du är framme").font(.title.bold())
-                if let name = trip.destination?.name { Text(name).font(.title3).foregroundStyle(.secondary) }
+                if let name = trip.destination?.name { Text(name).font(.title3).foregroundStyle(Theme.muted) }
+                if trip.progress.driven >= 500 { TripDetails(progress: trip.progress, times: trip.times, arrival: arrivedAt).padding(.vertical, 4) }
                 PrimaryButton("Klar") { trip.endTrip() }
             }
             .padding(20)

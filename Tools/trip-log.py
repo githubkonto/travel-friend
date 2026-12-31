@@ -124,12 +124,18 @@ def summarise(path, places):
     out(f"Map moved by hand {sum(m['moved'] for m in of(lines, 'mapMoved'))} times")
 
     out("\n-- Suggestions and warnings")
-    for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "signal", "notice", "noticeGone", "noticeClosed", "reachedStop", "parked"):
+    for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "signal", "notice", "noticeGone", "noticeClosed", "notified", "reachedStop", "parked",
+                "pause", "pauseAccepted", "pauseClosed", "pauseTooFar", "border", "details"):
         at, e = clock(l["t"]), l["e"]
         turn = f", next turn in {l['turnS']:.0f} s" if "turnS" in l else ""
         if e == "suggested": out(f"{at} suggested {l['name'] if places else l['id']}: {l['m'] / 1000:.1f} km and {l['s'] / 60:.1f} min ahead, detour {l['detourS'] / 60:.0f} min{'' if l['exact'] else ' (estimate)'}{turn}")
         elif e == "speedCamera": out(f"{at} speed camera {l['m']:.0f} m ahead at {l['kmh']:.0f} km/h ({l['m'] / max(l['kmh'] / 3.6, 1):.0f} s), limit there {l.get('limit', 'unknown')}, here {l.get('limitHere', 'unknown')}: {l.get('event', 'near')}")
         elif e == "signal": out(f"{at} signal {'played' if l['plays'] else 'FAILED'} through {', '.join(l['out']) or 'nothing'}")
+        elif e == "pause": out(f"{at} pause suggested after {l['drivenS'] / 60:.0f} min: {l['m'] / 1000:.1f} km ahead, detour {l['detourS']:.0f} s")
+        elif e == "pauseTooFar": out(f"{at} rest area left out, detour {l['detourS']:.0f} s")
+        elif e == "border": out(f"{at} border sign{' with county' if l['county'] else ''}" + (f" {l['to']}" if places else ""))
+        elif e == "details": out(f"{at} trip details shown: moving {l['moving'] / 60:.0f} min, standing {l['standing'] / 60:.0f} min, {l.get('late', 0) / 60:+.0f} min against the forecast")
+        elif e == "notified": out(f"{at} notification {l['key'].split('-')[0]}")
         elif e == "noticeGone": out(f"{at} notice {l['key'].split('-')[0]} gone {l['m']:.0f} m before it")
         elif e == "notice": out(f"{at} " + (f"notice {l['key'].split('-')[0]}: {l['m'] / 1000:.1f} km, {l['m'] / max(l['pace'], 1) / 60:.1f} min ahead{turn}" if "key" in l else "notice gone"))
         else: out(f"{at} {e}")

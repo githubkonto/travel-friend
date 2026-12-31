@@ -36,6 +36,9 @@ struct DriveView: View {
         .animation(.snappy(duration: 0.35), value: trip.road.notice?.key)
         .animation(.snappy(duration: 0.3), value: trip.settings.tripOverview)
         .animation(.snappy(duration: 0.25), value: trip.road.speedCamera?.isTooFast)
+        .animation(.snappy(duration: 0.3), value: trip.road.border)
+        .animation(.snappy(duration: 0.3), value: trip.showsDetails)
+        .animation(.snappy(duration: 0.35), value: trip.pause?.area.id)
         .sheet(isPresented: $showsPlaces) { UpcomingPlacesView(select: { showsPlaces = false; select($0) }) }
         .confirmationDialog("Listan är till för passagerare", isPresented: $asksPassenger, titleVisibility: .visible) {
             Button("Jag är passagerare") { trip.isPassenger = true; showsPlaces = true }
@@ -86,7 +89,11 @@ struct DriveView: View {
     private var speed: some View {
         VStack(alignment: .leading, spacing: 10) {
             speedPanel
-            if let warning = trip.road.speedCamera { SpeedCameraPill(warning: warning).transition(.scale(scale: 0.9).combined(with: .opacity)) }
+            if let warning = trip.road.speedCamera {
+                SpeedCameraPill(warning: warning).transition(.scale(scale: 0.9).combined(with: .opacity))
+            } else if let border = trip.road.border {
+                BorderSign(crossing: border).transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
         }
     }
 
@@ -97,7 +104,7 @@ struct DriveView: View {
                 VStack(spacing: -2) {
                     Text(verbatim: "\(current)").font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(vehicle.speedLimit.map { current > $0 + trip.road.config.speedMargin } ?? false ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-                    Text("km/h").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    Text("km/h").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
                 }
                 .frame(minWidth: 52)
                 if let limit = vehicle.speedLimit {
@@ -129,7 +136,7 @@ struct DriveView: View {
     @ViewBuilder private var card: some View {
         // On a turned phone there is no room for a picture below the warning for a speed camera.
         if let notice = trip.road.notice, notice.isUrgent || height != .compact || trip.road.speedCamera == nil {
-            RoadNoticeCard(notice: notice, position: trip.road.position, conditions: trip.road.conditions(for: notice)) { trip.road.dismissNotice() }
+            RoadNoticeCard(notice: notice, position: trip.road.position, pace: trip.road.pace, conditions: trip.road.conditions(for: notice)) { trip.road.dismissNotice() }
                 .id(notice.key)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if let suggestion = trip.suggestion {
@@ -137,6 +144,17 @@ struct DriveView: View {
                            accept: { Task { await trip.acceptSuggestion() } }, dismiss: { trip.dismissSuggestion() }) {
                 PlacePicture(place: suggestion.place)
             }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let pause = trip.pause {
+            PauseCard(area: pause.area, position: trip.road.position, drivenFor: pause.drivenFor,
+                      accept: { Task { await trip.acceptPause() } }, dismiss: { trip.dismissPause() })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if trip.showsDetails, let arrival = trip.arrivalTime {
+            Button { trip.hideDetails() } label: {
+                TripDetails(progress: trip.progress, times: trip.times, arrival: arrival).padding(.horizontal, 10).padding(.vertical, 16).panel(scheme)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Stänger detaljerna")
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if trip.isLoading {
             HStack(spacing: 12) { ProgressView(); Text("Räknar ut vägen") }.font(.headline).padding(16).panel(scheme)
@@ -162,12 +180,18 @@ struct DriveView: View {
         HStack(spacing: 10) {
             if let guidance = trip.guidance {
                 let showsLine = trip.settings.tripOverview == .line
-                Button { trip.changeOverview() } label: {
-                    TripBar(arrival: Date.now.addingTimeInterval(guidance.durationRemaining), timeLeft: guidance.durationRemaining,
-                            distanceLeft: guidance.distanceRemaining, progress: showsLine ? trip.progress : nil, marks: showsLine ? trip.marks : [])
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Ändrar hur mycket av resan som visas")
+                TripBar(arrival: Date.now.addingTimeInterval(guidance.durationRemaining), timeLeft: guidance.durationRemaining,
+                        distanceLeft: guidance.distanceRemaining, progress: showsLine ? trip.progress : nil, marks: showsLine ? trip.marks : [])
+                    .contentShape(.rect(cornerRadius: Theme.corner, style: .continuous))
+                    .gesture(LongPressGesture(minimumDuration: 0.4).exclusively(before: TapGesture()).onEnded { gesture in
+                        if case .first = gesture { trip.showDetails() } else { trip.changeOverview() }
+                    })
+                    .sensoryFeedback(.impact, trigger: trip.showsDetails) { _, shows in shows }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Ändrar hur mycket av resan som visas")
+                    .accessibilityAction { trip.changeOverview() }
+                    .accessibilityAction(named: "Visa detaljer om resan") { trip.showDetails() }
             } else {
                 Spacer()
             }
@@ -187,6 +211,7 @@ struct UpcomingPlacesView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if trip.road.isAvailable {
                         RoadSection()
+                        RoadsideSection()
                         Text("Platser").font(.title2.bold()).padding(.top, 8)
                     }
                     if trip.places.isEmpty {
@@ -212,9 +237,9 @@ struct PlaceRow: View {
             PlacePicture(place: candidate.place).frame(width: 76, height: 76).clipShape(.rect(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(candidate.place.name).font(.headline).lineLimit(2)
-                Text(PlaceKindStyle(candidate.place).title).font(.subheadline).foregroundStyle(.secondary)
+                Text(PlaceKindStyle(candidate.place).title).font(.subheadline).foregroundStyle(Theme.muted)
                 Text("\(TravelFormat.distance(candidate.distanceAhead)) fram").font(.subheadline.weight(.medium)).monospacedDigit()
-                OpeningText(candidate: candidate).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                OpeningText(candidate: candidate).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
             }
             Spacer(minLength: 0)
         }

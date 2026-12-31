@@ -25,10 +25,10 @@ struct PlanView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if trip.routes.count > 1 { routePicker }
-                        if trip.road.isAvailable, !trip.routes.isEmpty { RoadSection().padding(.bottom, 6) }
+                        if trip.road.isAvailable, !trip.routes.isEmpty { RoadSection().padding(.bottom, 6); RoadsideSection().padding(.bottom, 6) }
                         Text("Längs vägen").font(.title2.bold())
                         if trip.places.isEmpty, !trip.isLoading, !trip.routes.isEmpty {
-                            Text("Vi hittade inga utvalda platser längs den här vägen.").foregroundStyle(.secondary)
+                            Text("Vi hittade inga utvalda platser längs den här vägen.").foregroundStyle(Theme.muted)
                         }
                         ForEach(trip.places) { candidate in
                             PlaceCard(candidate: candidate, isAdded: trip.isAdded(candidate.place),
@@ -73,9 +73,9 @@ struct PlanView: View {
                     Text(problem == .noPosition ? "Vi hittar inte din position. Kontrollera platstjänster." : "Vägen kunde inte räknas ut. Kontrollera uppkopplingen.")
                         .foregroundStyle(.red)
                 } else if trip.isLoading, isSlow {
-                    Text("Det tar längre tid än vanligt. Uppkopplingen kan vara dålig.").foregroundStyle(.secondary)
+                    Text("Det tar längre tid än vanligt. Uppkopplingen kan vara dålig.").foregroundStyle(Theme.muted)
                 } else if trip.stops.count > 1 {
-                    Text("\(trip.stops.count - 1) stopp på vägen").foregroundStyle(.secondary)
+                    Text("\(trip.stops.count - 1) stopp på vägen").foregroundStyle(Theme.muted)
                 }
             }
             Spacer()
@@ -84,7 +84,7 @@ struct PlanView: View {
             } else if let route = trip.routes.first(where: { $0.id == trip.selectedRoute }) {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(TravelFormat.duration(route.duration)).font(.title2.bold())
-                    Text(TravelFormat.distance(route.distance)).foregroundStyle(.secondary)
+                    Text(TravelFormat.distance(route.distance)).foregroundStyle(Theme.muted)
                 }
                 .monospacedDigit()
             }

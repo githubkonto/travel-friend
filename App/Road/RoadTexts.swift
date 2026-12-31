@@ -52,6 +52,19 @@ enum RoadTexts {
         }
     }
 
+    /// Title and text for a notification.
+    static func notification(_ notice: RoadNotice, from position: Double, pace: Double) -> (title: String, text: String)? {
+        let distance = distance(notice.start, from: position)
+        switch notice {
+        case .incident(let i): return (title(i.item), [distance, i.item.road, i.item.message].compactMap(\.self).joined(separator: " · "))
+        case .slippery(let s): return (title(s.item), ([distance] + s.item.surface).joined(separator: " · "))
+        case .ferry(let f):
+            let next = f.item.departures(after: notice.arrival(from: position, pace: pace))
+            return (name(f.item), next.isEmpty ? distance : distance + " · " + String(localized: "avgår \(departures(next))"))
+        case .camera: return nil
+        }
+    }
+
     static let cold = Color(red: 0.10, green: 0.42, blue: 0.72)
 
     static func color(_ level: WeatherWarning.Level) -> Color {
@@ -100,14 +113,30 @@ enum RoadTexts {
         return minutes < 1 ? String(localized: "nyss") : String(localized: "för \(minutes) min sedan")
     }
 
-    static func spoken(_ notice: RoadNotice, from position: Double) -> String? {
+    static func name(_ passage: FerryPassage) -> String { passage.ferry?.name ?? String(localized: "Färja") }
+
+    /// "09:40, 10:00, 10:20", with the harbor when both directions are listed.
+    static func departures(_ list: [FerryDeparture], count: Int = 3) -> String {
+        let hasBothWays = Set(list.map(\.from)).count > 1
+        return list.prefix(count).map { TravelFormat.clock($0.leaves) + (hasBothWays ? " " + String(localized: "från \($0.from)") : "") }.joined(separator: ", ")
+    }
+
+    static func spoken(_ notice: RoadNotice, from position: Double, pace: Double) -> String? {
         let title: String
         switch notice {
         case .incident(let i): title = self.title(i.item)
         case .slippery(let s): title = self.title(s.item)
         case .camera: return nil
+        case .ferry(let f):
+            guard let next = f.item.departures(after: notice.arrival(from: position, pace: pace)).first else { title = name(f.item); break }
+            return String(localized: "\(name(f.item)) om \(TravelFormat.distance(notice.start - position)). Nästa avgång du hinner med går \(TravelFormat.clock(next.leaves)).")
         }
         let distance = notice.start - position
         return distance < 100 ? String(localized: "\(title) här.") : String(localized: "\(title) om \(TravelFormat.distance(distance)).")
     }
+}
+
+extension RoadNotice {
+    /// When the car gets there.
+    func arrival(from position: Double, pace: Double) -> Date { .now.addingTimeInterval(max(0, start - position) / max(pace, 5)) }
 }

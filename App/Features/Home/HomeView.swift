@@ -26,7 +26,7 @@ struct HomeView: View {
                         Text("Vart vill du åka?")
                         Spacer()
                     }
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                     .padding(.horizontal, 16)
                     .frame(minHeight: 60)
                     .background(Theme.subtle(scheme), in: .rect(cornerRadius: 16, style: .continuous))

@@ -4,16 +4,17 @@ import Foundation
 ///
 /// Everything is fetched for the whole country and matched to the trip on the phone, so the route is never sent anywhere.
 public enum RoadFeed: String, CaseIterable, Sendable {
-    case weather, incidents, conditions, stretchLines, cameras, speedCameras, warnings
+    case weather, incidents, conditions, stretchLines, cameras, speedCameras, warnings, restAreas, ferries, departures
 
     /// How long an answer is good for.
     public var refreshInterval: TimeInterval {
         switch self {
         case .incidents, .cameras: 5 * 60
         case .weather: 10 * 60
-        case .conditions: 15 * 60
+        case .conditions, .departures: 15 * 60
         case .warnings: 30 * 60
-        case .stretchLines, .speedCameras: 7 * 24 * 3600
+        case .restAreas: 24 * 3600
+        case .stretchLines, .speedCameras, .ferries: 7 * 24 * 3600
         }
     }
 
@@ -23,8 +24,18 @@ public enum RoadFeed: String, CaseIterable, Sendable {
         case .incidents, .cameras: 30 * 60
         case .weather: 45 * 60
         case .conditions: 2 * 3600
-        case .warnings: 6 * 3600
-        case .stretchLines, .speedCameras: 90 * 24 * 3600
+        // Ferries follow a timetable, so an older answer still helps.
+        case .warnings, .departures: 6 * 3600
+        case .restAreas: 30 * 24 * 3600
+        case .stretchLines, .speedCameras, .ferries: 90 * 24 * 3600
+        }
+    }
+
+    /// Without these something may have happened on the road. The others are only for comfort.
+    public var isAboutSafety: Bool {
+        switch self {
+        case .restAreas, .ferries, .departures: false
+        default: true
         }
     }
 
@@ -67,6 +78,16 @@ public enum RoadFeed: String, CaseIterable, Sendable {
              ["Id", "Name", "Geometry.WGS84", "Direction", "CameraGroup", "PhotoTime", "PhotoUrl", "PhotoUrlThumbnail", "PhotoUrlFullsize"])
         case .speedCameras:
             ("TrafficSafetyCamera", "1", "", "", ["Id", "Geometry.WGS84", "Bearing"])
+        case .restAreas:
+            ("Parking", "1.4", "", #"<FILTER><AND><EQ name="Deleted" value="false"/><EQ name="UsageSenario" value="restArea"/></AND></FILTER>"#,
+             ["Id", "Name", "Description", "OpenStatus", "OperationStatus", "Geometry.WGS84", "Equipment.Type"])
+        case .ferries:
+            ("FerryRoute", "1.2", "", #"<FILTER><EQ name="Deleted" value="false"/></FILTER>"#, ["Id", "Name", "Geometry.WGS84"])
+        case .departures:
+            // For all ferries, so that the question does not tell where the car is going.
+            ("FerryAnnouncement", "1.2", "", #"<FILTER><AND><EQ name="Deleted" value="false"/><GT name="DepartureTime" value="$now"/>"#
+                + #"<LT name="DepartureTime" value="$dateadd(0.08:00:00)"/></AND></FILTER>"#,
+             ["Id", "DepartureTime", "FromHarbor.Name", "ToHarbor.Name", "Route.Id", "Info"])
         case .warnings: nil
         }
     }
@@ -178,6 +199,38 @@ public enum RoadFeed: String, CaseIterable, Sendable {
         return try items(Item.self, "TrafficSafetyCamera", in: data).compactMap { item in
             item.Geometry.coordinates.first.map { SpeedCamera(id: item.Id, coordinate: $0, bearing: item.Bearing) }
         }
+    }
+
+    public static func readRestAreas(_ data: Data) throws -> [RestArea] {
+        struct Equipment: Decodable { var `Type`: String }
+        struct Item: Decodable {
+            var Id: String; var Name: String?; var Description: String?; var OpenStatus: String?; var OperationStatus: String?
+            var Geometry: Shape; var Equipment: [Equipment]?
+        }
+        return try items(Item.self, "Parking", in: data).compactMap { item in
+            guard let point = item.Geometry.coordinates.first, let name = item.Name else { return nil }
+            return RestArea(id: item.Id, name: name, coordinate: point, isOpen: item.OpenStatus != "closed", isLimited: item.OperationStatus == "limitedOperation",
+                            facilities: Set((item.Equipment ?? []).compactMap { RestArea.Facility(rawValue: $0.Type) }),
+                            description: item.Description.map(tidy).flatMap { $0.isEmpty ? nil : $0 })
+        }
+    }
+
+    public static func readFerries(_ data: Data) throws -> [Ferry] {
+        struct Item: Decodable { var Id: Int; var Name: String; var Geometry: Shape }
+        return try items(Item.self, "FerryRoute", in: data).compactMap { item in
+            item.Geometry.coordinates.first.map { Ferry(id: item.Id, name: item.Name, coordinate: $0) }
+        }
+    }
+
+    public static func readDepartures(_ data: Data) throws -> [FerryDeparture] {
+        struct Harbor: Decodable { var Name: String }
+        struct Route: Decodable { var Id: Int }
+        struct Item: Decodable { var Id: Int; var DepartureTime: String; var FromHarbor: Harbor; var ToHarbor: Harbor?; var Route: Route; var Info: [String]? }
+        return try items(Item.self, "FerryAnnouncement", in: data).compactMap { item in
+            guard let time = date(item.DepartureTime) else { return nil }
+            return FerryDeparture(id: item.Id, ferry: item.Route.Id, leaves: time, from: item.FromHarbor.Name, to: item.ToHarbor?.Name ?? "",
+                                  isOnRequest: (item.Info ?? []).contains { $0.localizedCaseInsensitiveContains("kallelse") })
+        }.sorted { $0.leaves < $1.leaves }
     }
 
     public static func readWarnings(_ data: Data) throws -> [WeatherWarning] {

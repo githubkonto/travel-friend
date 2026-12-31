@@ -34,6 +34,21 @@ public struct SuggestionConfig: Sendable, Equatable {
     /// While driving, a food place is passed over when one this much better comes within `foodSpacing`.
     public var foodAdvantage = 0.05
 
+    /// Places that are only worth a stop when they are open. A castle or a church can be seen from outside.
+    public var kindsThatClose: Set<String> = ["museum", "gallery", "zoo", "theme_park", "aquarium", "water_park", "adventure_park", "miniature_golf"]
+
+    // Pause
+    /// Standing still this long is a pause.
+    public var pauseLength: TimeInterval = 10 * 60
+    /// A rest area is suggested after this long without a pause, and again after `pauseRepeat`.
+    public var pauseAfter: TimeInterval = 110 * 60
+    public var pauseRepeat: TimeInterval = 45 * 60
+    /// Close to the destination a pause can wait.
+    public var pauseMinimumTimeLeft: TimeInterval = 25 * 60
+    public var pauseReach: TimeInterval = 20 * 60
+    /// A rest area with a longer detour is probably for the other direction.
+    public var maximumPauseDetour: TimeInterval = 5 * 60
+
     // Live timing
     public var minimumLiveScore = 0.4
     /// Shorter than before a trip: changing plans on the road should be easy.
@@ -55,6 +70,22 @@ public struct SuggestionConfig: Sendable, Equatable {
     /// Meters per second.
     public var standingSpeed = 0.8
     public var drivingSpeed = 3.0
+
+    // Roadside
+    /// Rest areas further than this from the route belong to another road.
+    public var restAreaWidth: Double = 500
+    /// From this speed limit the directions are usually separated, so a rest area to the left may be out of reach.
+    public var dividedRoadLimit = 100
+    public var chargerWidth: Double = 1_500
+    /// How far the middle of a ferry line may be from where the route crosses the water.
+    public var ferryWidth: Double = 2_000
+    public var ferryNotice: TimeInterval = 15 * 60
+    /// Time to get in line before the ferry leaves.
+    public var ferryMargin: TimeInterval = 2 * 60
+    /// A road that comes back over the border within this distance has not really left. Looked at in steps.
+    public var borderAhead: Double = 2_000
+    public var borderStep: Double = 200
+    public var borderDuration: TimeInterval = 10
 
     // Road information
     /// Points further than this from the route belong to another road.

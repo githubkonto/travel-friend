@@ -6,7 +6,7 @@ struct OpeningText: View {
     var candidate: PlaceCandidate
 
     var body: some View {
-        if candidate.place.category == .food {
+        if candidate.place.category == .food || candidate.opening.isOpen {
             switch candidate.opening {
             case .open(let until?): Text("Öppet till \(Self.hour(until))")
             case .open(nil): Text("Öppet")
@@ -51,13 +51,13 @@ struct PlaceCard<Picture: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(candidate.place.name).font(.title3.bold()).lineLimit(2)
                 if let summary = candidate.place.summary {
-                    Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Text(summary).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(TravelFormat.distance(candidate.distanceAhead)) in på resan")
-                        Text(detour).foregroundStyle(.secondary)
-                        OpeningText(candidate: candidate).foregroundStyle(.secondary)
+                        Text(detour).foregroundStyle(Theme.muted)
+                        OpeningText(candidate: candidate).foregroundStyle(Theme.muted)
                     }
                     .font(.subheadline.weight(.medium))
                     .monospacedDigit()

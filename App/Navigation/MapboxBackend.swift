@@ -246,7 +246,24 @@ final class MapboxBackend: NavigationBackend {
             guard let value = limit?.converted(to: .kilometersPerHour).value, value > 0, value.isFinite else { return nil }
             return Int(value.rounded())
         }
-        return RoutePath(coordinates: shape.coordinates.map(Coordinate.init), duration: route.expectedTravelTime, speedLimits: limits)
+        var path = RoutePath(coordinates: shape.coordinates.map(Coordinate.init), duration: route.expectedTravelTime, speedLimits: limits)
+        let length = path?.length ?? 0
+        path?.ferries = ferries(route, length: length)
+        return path
+    }
+
+    /// Where the route is on a ferry. The steps are measured a little differently from the line, so they are fitted to its length.
+    private static func ferries(_ route: Route, length: Double) -> [ClosedRange<Double>] {
+        var result: [ClosedRange<Double>] = [], position = 0.0
+        let scale = route.distance > 0 ? length / route.distance : 1
+        for step in route.legs.flatMap(\.steps) {
+            let end = position + step.distance * scale
+            if step.transportType == .ferry, end > position {
+                if let last = result.last, position - last.upperBound < 50 { result[result.count - 1] = last.lowerBound...end } else { result.append(position...end) }
+            }
+            position = end
+        }
+        return result
     }
 
     private static func guidanceStep(_ step: RouteStep, next: RouteStep?, destination: String?) -> GuidanceStep {

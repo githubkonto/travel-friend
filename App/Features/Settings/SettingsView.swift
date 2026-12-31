@@ -7,6 +7,17 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     @State private var contacts = ContactBook()
 
+    @State private var deniesNotifications = false
+
+    private func turnNotifications(_ on: Bool) {
+        settings.notifications = on
+        deniesNotifications = false
+        guard on else { return }
+        Task {
+            if await !RoadNotifier.ask() { settings.notifications = false; deniesNotifications = true }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -32,8 +43,19 @@ struct SettingsView: View {
                         Text("Alltid").tag(AppSettings.CameraPictures.always)
                         Text("Vid behov").tag(AppSettings.CameraPictures.whenNeeded)
                     }
+                    Toggle("Notis när appen inte syns", isOn: Binding(get: { settings.notifications }, set: { turnNotifications($0) })).disabled(!settings.roadWarnings)
+                    if deniesNotifications {
+                        Button("Tillåt notiser i Inställningar") { URL(string: UIApplication.openNotificationSettingsURLString).map { openURL($0) } }
+                    }
                 } header: { Text("Läget på vägen") } footer: {
-                    Text("Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt.")
+                    Text("Ljudsignalen hörs vid fartkameror, även när rösten är av. Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt. Notisen kommer vid allvarliga händelser, när skärmen är släckt eller en annan app visas.")
+                }
+                Section {
+                    Toggle("Skylt vid kommun- och länsgräns", isOn: $settings.showsBorders)
+                    Toggle("Föreslå paus", isOn: $settings.suggestsPause)
+                    Toggle("Jag kör elbil", isOn: $settings.electricCar)
+                } header: { Text("Längs vägen") } footer: {
+                    Text("Efter knappt två timmar utan paus föreslås nästa rastplats. Med elbil visas snabbladdare på minst 50 kW nära vägen.")
                 }
                 Section {
                     ForEach(PlaceCategory.allCases) { category in
@@ -63,7 +85,7 @@ struct SettingsView: View {
                     Text("Kontaktlistan skickas aldrig från telefonen. När du väljer en kontakt skickas adressen, men inte namnet, till Mapbox för att hitta vägen. Det du skriver i sökrutan skickas också dit.")
                 }
                 Section("Källor") {
-                    Text("Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox.")
+                    Text("Platser, kommungränser och snabbladdare: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen, rastplatser och färjor: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

@@ -32,7 +32,7 @@ struct TripBar: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(label).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -118,6 +118,9 @@ struct TripColumn: View {
     private func symbol(_ kind: TripMark.Kind) -> some View {
         let (name, color): (String, Color) = switch kind {
         case .stop: ("mappin", Theme.accent)
+        case .ferry: ("ferry.fill", RoadsideStyle.ferry)
+        case .restArea: ("parkingsign", RoadsideStyle.rest)
+        case .charger: ("bolt.fill", RoadsideStyle.charger)
         case .incident(let kind, _): (RoadTexts.symbol(kind), RoadTexts.color(kind))
         case .camera, .speedCamera: ("camera.fill", Color(red: 0.24, green: 0.36, blue: 0.48))
         }

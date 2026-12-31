@@ -4,6 +4,7 @@ public enum RoadNotice: Hashable, Sendable {
     case incident(OnRoad<RoadIncident>)
     case slippery(OnRoad<RoadStretch>)
     case camera(OnRoad<RoadCamera>)
+    case ferry(OnRoad<FerryPassage>)
 
     /// Matters for safety, so it may take the place of a suggestion.
     public var isUrgent: Bool { if case .camera = self { false } else { true } }
@@ -14,6 +15,7 @@ public enum RoadNotice: Hashable, Sendable {
         case .incident(let i): "incident-\(i.item.id)-\(i.pass)"
         case .slippery(let s): "slippery-\(s.item.id)-\(s.pass)"
         case .camera(let c): "camera-\(c.item.id)-\(c.pass)"
+        case .ferry(let f): "ferry-\(f.item.id)"
         }
     }
 
@@ -23,6 +25,7 @@ public enum RoadNotice: Hashable, Sendable {
         case .incident(let old): overview.incidents.first { $0.id == old.id }.map(RoadNotice.incident)
         case .slippery(let old): overview.stretches.first { $0.id == old.id && $0.item.isSlippery }.map(RoadNotice.slippery)
         case .camera(let old): overview.cameras.first { $0.id == old.id }.map(RoadNotice.camera)
+        case .ferry(let old): overview.ferries.first { $0.id == old.id }.map(RoadNotice.ferry)
         }
     }
 
@@ -31,6 +34,7 @@ public enum RoadNotice: Hashable, Sendable {
         case .incident(let i): i.start
         case .slippery(let s): s.start
         case .camera(let c): c.start
+        case .ferry(let f): f.start
         }
     }
 
@@ -39,6 +43,7 @@ public enum RoadNotice: Hashable, Sendable {
         case .incident(let i): i.end
         case .slippery(let s): s.end
         case .camera(let c): c.end
+        case .ferry(let f): f.end
         }
     }
 }
@@ -72,6 +77,7 @@ public struct RoadNoticeScheduler: Sendable {
     public private(set) var active: RoadNotice?
     private var shownAt: TimeInterval = 0
     private var shownIncidents: Set<String> = []
+    private var shownFerries: Set<String> = []
     private var closedCameras: Set<String> = []
     private var lastSlippery: (time: TimeInterval, code: Int)?
     private var earlierSlippery: (time: TimeInterval, code: Int)?
@@ -101,6 +107,7 @@ public struct RoadNoticeScheduler: Sendable {
         switch next {
         case .incident(let i): shownIncidents.insert(i.item.id)
         case .slippery(let stretch): earlierSlippery = lastSlippery; lastSlippery = (s.now, stretch.item.code)
+        case .ferry: shownFerries.insert(next.key)
         case .camera: break
         }
         active = next
@@ -113,6 +120,7 @@ public struct RoadNoticeScheduler: Sendable {
         switch active {
         case .incident(let i): shownIncidents.remove(i.item.id)
         case .slippery: lastSlippery = earlierSlippery
+        case .ferry(let f): shownFerries.remove(RoadNotice.ferry(f).key)
         case .camera, nil: break
         }
         active = nil
@@ -127,6 +135,10 @@ public struct RoadNoticeScheduler: Sendable {
                 && time(to: $0.start) <= ($0.item.kind == .closed ? config.closedRoadNotice : config.incidentNotice)
         }
         if let incident { return .incident(incident) }
+        let ferry = overview.ferries.first {
+            $0.start > s.position && time(to: $0.start) <= config.ferryNotice && !shownFerries.contains(RoadNotice.ferry($0).key)
+        }
+        if let ferry { return .ferry(ferry) }
         let slippery = overview.stretches.first {
             $0.item.isSlippery && $0.end > s.position && time(to: $0.start) <= config.slipperyNotice && isNews($0.item.code, s.now)
         }

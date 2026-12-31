@@ -45,7 +45,7 @@ struct RoadConditionsView: View {
     private func value(_ value: String, _ label: LocalizedStringKey, color: Color = .primary) -> some View {
         VStack(alignment: .leading, spacing: -1) {
             Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color)
-            Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted)
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)

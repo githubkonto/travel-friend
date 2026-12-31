@@ -19,6 +19,12 @@ final class RoadModel {
     /// Kinds of information that are missing or too old. The road must not be described as clear without them.
     private(set) var missing: Set<RoadFeed> = []
     private(set) var updatedAt: Date?
+    /// The border the car has just crossed.
+    private(set) var border: BorderWatch.Crossing?
+    /// Meters per second expected over the next minutes.
+    private(set) var pace = 20.0
+    /// Fast chargers along the road, for electric cars.
+    var showsChargers = false { didSet { if showsChargers != oldValue { useRoadside() } } }
 
     var isAvailable: Bool { source != nil }
 
@@ -34,8 +40,26 @@ final class RoadModel {
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var matching: Task<Void, Never>?
     @ObservationIgnored private var speedWatch = SpeedCameraWatch()
+    @ObservationIgnored private var borderWatch = BorderWatch()
+    @ObservationIgnored private var borderSince: TimeInterval = 0
+    @ObservationIgnored private var roadside: Roadside?
+    @ObservationIgnored let notifier = RoadNotifier()
 
-    init(source: (any RoadSource)?) { self.source = source }
+    /// - Parameter roadside: The file with borders, chargers and harbors.
+    init(source: (any RoadSource)?, roadside file: URL? = nil) {
+        self.source = source
+        guard let file else { return }
+        Task {
+            roadside = await Task.detached(priority: .utility) { try? Roadside(Data(contentsOf: file)) }.value
+            useRoadside()
+        }
+    }
+
+    private func useRoadside() {
+        info.chargers = showsChargers ? roadside?.chargers ?? [] : []
+        info.harbors = roadside?.harbors ?? []
+        if path != nil || followed != nil { rematch() }
+    }
 
     // MARK: Trip
 
@@ -48,7 +72,8 @@ final class RoadModel {
             while !Task.isCancelled {
                 await refresh(from: source)
                 isLoading = false
-                try? await Task.sleep(for: .seconds(20))
+                // The departures are asked for as soon as a ferry has been found on the route.
+                for _ in 0..<20 where !Task.isCancelled && !isDue(.departures, .now) { try? await Task.sleep(for: .seconds(1)) }
             }
         }
     }
@@ -67,7 +92,10 @@ final class RoadModel {
     func beginTrip() {
         scheduler.reset()
         speedWatch = SpeedCameraWatch(config: config)
+        borderWatch = BorderWatch(config: config)
+        border = nil
         notice = nil; weather = nil; speedCamera = nil
+        notifier.clear()
     }
 
     func show(_ path: RoutePath) {
@@ -104,6 +132,7 @@ final class RoadModel {
 
     private func isDue(_ feed: RoadFeed, _ now: Date) -> Bool {
         if let tried = triedAt[feed], now.timeIntervalSince(tried) < 60 { return false }
+        if feed == .departures, overview.ferries.isEmpty { return false }
         guard let fetched = fetchedAt[feed] else { return true }
         let age = now.timeIntervalSince(fetched)
         // A stretch that is new since the lines were fetched. Not asked for more than daily, in case it never gets a line.
@@ -125,7 +154,7 @@ final class RoadModel {
             }
         }
         guard !Task.isCancelled else { return }
-        missing = Set(RoadFeed.allCases.filter { info.isStale(fetchedAt[$0], $0, .now) })
+        missing = Set(RoadFeed.allCases.filter { $0.isAboutSafety && info.isStale(fetchedAt[$0], $0, .now) })
         if !due.isEmpty { rematch() }
     }
 
@@ -150,6 +179,8 @@ final class RoadModel {
         }.value
         guard let new else { return }
         info = new
+        info.chargers = showsChargers ? roadside?.chargers ?? [] : []
+        info.harbors = roadside?.harbors ?? []
         fetchedAt[feed] = date
         missing.remove(feed)
         updatedAt = fetchedAt[.incidents]
@@ -203,6 +234,9 @@ final class RoadModel {
         guard isAvailable, let path else { return nil }
         let expected = moment.traveled ?? position
         position = path.position(of: moment.vehicle.coordinate, near: expected) ?? expected
+        pace = moment.pace
+        if moment.isOnScreen { notifier.clear() }
+        updateBorder(moment, path, settings)
         let old = weather
         weather = info.nearbyWeather(on: overview, position: position, coordinate: moment.vehicle.coordinate, at: .now, config: config)
         if let weather, weather.weather.id != old?.weather.id || weather.side != old?.side || weather.kilometers(config) != old?.kilometers(config) {
@@ -233,7 +267,7 @@ final class RoadModel {
         ready.cameras.removeAll { !moment.isOnScreen || (!RoadPictures.isLoaded($0.item) && RoadNotice.camera($0).key != notice?.key) }
         let shown = scheduler.update(.init(now: moment.now, position: position, pace: moment.pace, timeToTurn: moment.timeToTurn, warnings: settings.roadWarnings,
                                            picturesWhenNeeded: settings.cameraPictures == .whenNeeded, isBusy: moment.isBusy,
-                                           isNoticed: moment.isOnScreen || (settings.voice && settings.spokenWarnings)), overview: ready)
+                                           isNoticed: moment.isOnScreen || settings.notifications || (settings.voice && settings.spokenWarnings)), overview: ready)
         if shown != notice {
             let isNew = shown?.key != notice?.key
             if isNew {
@@ -242,9 +276,26 @@ final class RoadModel {
                                          "turnS": moment.timeToTurn.map { TripLog.rounded($0) }])
             }
             notice = shown
-            if isNew, let shown, let text = RoadTexts.spoken(shown, from: position) { spoken.append(text) }
+            if isNew, let shown, let text = RoadTexts.spoken(shown, from: position, pace: moment.pace) { spoken.append(text) }
+            if isNew, let shown, !moment.isOnScreen, settings.notifications, let message = RoadTexts.notification(shown, from: position, pace: moment.pace) {
+                TripLog.write("notified", ["key": shown.key])
+                notifier.send(shown.key, message.title, message.text)
+            }
         }
         return spoken.isEmpty && !signal ? nil : Announcement(signal: signal, text: spoken.isEmpty ? nil : spoken.joined(separator: " "))
+    }
+
+    private func updateBorder(_ moment: Moment, _ path: RoutePath, _ settings: AppSettings) {
+        if border != nil, moment.now - borderSince >= config.borderDuration || !settings.showsBorders { border = nil }
+        guard let roadside, settings.showsBorders else { return }
+        let here = roadside.municipality(at: moment.vehicle.coordinate)
+        guard here != borderWatch.current else { return }
+        let ahead = stride(from: config.borderStep, through: config.borderAhead, by: config.borderStep)
+            .map { roadside.municipality(at: path.coordinate(at: min(path.length, position + $0))) }
+        guard let crossing = borderWatch.update(here: here, ahead: ahead) else { return }
+        TripLog.write("border", ["to": crossing.municipality.id, "county": crossing.entersCounty])
+        border = crossing
+        borderSince = moment.now
     }
 
     /// Fetches pictures ahead of time, so a card never opens with an empty frame.

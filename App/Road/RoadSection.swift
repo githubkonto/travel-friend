@@ -9,6 +9,8 @@ struct RoadSection: View {
     @State private var showsPictures = false
     @State private var opened: OnRoad<RoadCamera>?
 
+    private var road: RoadModel { trip.road }
+
     var body: some View {
         let road = trip.road
         let overview = road.overview, position = road.position
@@ -16,15 +18,16 @@ struct RoadSection: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Läget på vägen").font(.title2.bold())
                 Spacer()
-                if let updated = road.updatedAt { Text("Uppdaterat \(TravelFormat.clock(updated))").font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
+                if let updated = road.updatedAt { Text("Uppdaterat \(TravelFormat.clock(updated))").font(.footnote).foregroundStyle(Theme.muted).monospacedDigit() }
             }
             if road.isLoading {
-                HStack(spacing: 10) { ProgressView(); Text("Hämtar läget på vägen").foregroundStyle(.secondary) }
+                HStack(spacing: 10) { ProgressView(); Text("Hämtar läget på vägen").foregroundStyle(Theme.muted) }
             } else {
                 if !road.missing.isEmpty {
                     row("wifi.slash", .secondary, String(localized: "En del uppgifter saknas"), String(localized: "Något kan ha hänt på vägen utan att det visas här."))
                 }
                 warnings(overview, position)
+                ferries(overview, position)
                 incidents(overview, position, isKnown: !road.missing.contains(.incidents))
                 if !road.missing.contains(.conditions), !road.missing.contains(.stretchLines) { conditions(overview, position) }
                 temperature(overview, position)
@@ -41,12 +44,22 @@ struct RoadSection: View {
         }
     }
 
+    private func ferries(_ overview: RoadOverview, _ position: Double) -> some View {
+        ForEach(overview.ferries.filter { $0.start >= position }) { ferry in
+            let arrival = RoadNotice.ferry(ferry).arrival(from: position, pace: road.pace), next = ferry.item.departures(after: arrival)
+            row("ferry.fill", RoadsideStyle.ferry, RoadTexts.name(ferry.item),
+                ([RoadTexts.distance(ferry.start, from: position)]
+                    + (next.isEmpty ? [] : [String(localized: "du är där \(TravelFormat.clock(arrival))"), String(localized: "avgår \(RoadTexts.departures(next))")])
+                    + (next.first?.isOnRequest == true ? [String(localized: "måste kallas i förväg")] : [])).joined(separator: " · "))
+        }
+    }
+
     @ViewBuilder private func incidents(_ overview: RoadOverview, _ position: Double, isKnown: Bool) -> some View {
         let ahead = overview.incidents.filter { $0.end >= position }
         let serious = ahead.filter(\.item.isSerious), other = ahead.filter { !$0.item.isSerious }
         ForEach(serious) { row($0, position) }
         if serious.contains(where: { $0.item.kind == .closed }) {
-            Text("Rutten räknas inte om automatiskt på grund av avstängningen.").font(.subheadline).foregroundStyle(.secondary)
+            Text("Rutten räknas inte om automatiskt på grund av avstängningen.").font(.subheadline).foregroundStyle(Theme.muted)
         }
         if serious.isEmpty, isKnown { row("checkmark.circle.fill", Color(red: 0.13, green: 0.47, blue: 0.34), String(localized: "Inga allvarliga händelser rapporterade"), nil) }
         if !other.isEmpty {
@@ -54,7 +67,7 @@ struct RoadSection: View {
                 HStack {
                     Label("Vägarbeten och annat: \(other.count)", systemImage: "cone.fill").font(.headline)
                     Spacer()
-                    Image(systemName: "chevron.down").rotationEffect(.degrees(showsAll ? 180 : 0)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").rotationEffect(.degrees(showsAll ? 180 : 0)).foregroundStyle(Theme.muted)
                 }
                 .frame(minHeight: 44)
                 .contentShape(.rect)
@@ -96,7 +109,7 @@ struct RoadSection: View {
                                 RoadPicture(camera: camera.item).frame(width: 190, height: 118).clipShape(.rect(cornerRadius: 12, style: .continuous))
                                 Text(camera.item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 Text(verbatim: "\(RoadTexts.distance(camera.start, from: position)) · \(RoadTexts.age(camera.item.takenAt))")
-                                    .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                                    .font(.caption).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1)
                             }
                             .frame(width: 190)
                         }
@@ -125,7 +138,7 @@ struct RoadSection: View {
             Image(systemName: symbol).font(.system(size: 19, weight: .semibold)).foregroundStyle(color).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(4) }
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(4) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -148,9 +161,9 @@ private struct RoadCameraView: View {
                         RoadConditionsView(conditions: conditions)
                         if let humidity = conditions.weather.humidity { LabeledContent("Luftfuktighet") { Text(verbatim: "\(Int(humidity.rounded())) %") } }
                         if let dewpoint = conditions.weather.dewpoint { LabeledContent("Daggpunkt") { Text(verbatim: RoadTexts.degrees(dewpoint)) } }
-                        Text("Uppmätt \(TravelFormat.clock(conditions.weather.measuredAt))").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        Text("Uppmätt \(TravelFormat.clock(conditions.weather.measuredAt))").font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
                     }
-                    Text(conditions == nil ? "Bild: Trafikverket" : "Bild och mätvärden: Trafikverket").font(.footnote).foregroundStyle(.secondary)
+                    Text(conditions == nil ? "Bild: Trafikverket" : "Bild och mätvärden: Trafikverket").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 .padding(16)
             }

@@ -42,6 +42,16 @@ struct Stop: Identifiable, Hashable, Codable, Sendable {
     var publicName: String { isContact ? detail : name }
 }
 
+extension Stop {
+    init(_ candidate: PlaceCandidate) {
+        self.init(name: candidate.place.name, coordinate: candidate.place.coordinate, placeID: candidate.id)
+    }
+
+    init(_ area: RestArea) { self.init(name: String(localized: "Rastplats \(area.name)"), coordinate: area.coordinate) }
+
+    func isSamePlace(as other: Stop) -> Bool { placeID == other.placeID && (placeID != nil || coordinate == other.coordinate) }
+}
+
 struct RouteOption: Identifiable, Sendable {
     var id: Int
     var name: String

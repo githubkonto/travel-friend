@@ -13,14 +13,14 @@ struct PlaceDetailView: View {
                 PlacePicture(place: place).frame(maxWidth: .infinity).frame(height: 250).clipped()
                 VStack(alignment: .leading, spacing: 12) {
                     Label { Text(style.title) } icon: { Image(systemName: style.symbol) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text(place.name).font(.largeTitle.bold())
                     if trip.mayReadDetails {
                         if let summary = place.summary { Text(summary).font(.body) }
                         if let hours = place.openingHours {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Öppettider enligt OpenStreetMap").font(.subheadline.weight(.semibold))
-                                Text(hours).font(.subheadline).foregroundStyle(.secondary)
+                                Text(hours).font(.subheadline).foregroundStyle(Theme.muted)
                             }
                         }
                         links
@@ -72,6 +72,6 @@ struct PlaceDetailView: View {
             Text("Plats: © OpenStreetMaps bidragsgivare")
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.muted)
     }
 }

@@ -7,13 +7,14 @@ public func estimatedDetour(offset: Double) -> TimeInterval {
 }
 
 private extension PlaceCandidate {
-    /// Food is only worth a stop when it is open on arrival.
+    /// Food, museums and the like are only worth a stop when they are open on arrival.
     func withOpening(now: Date) -> PlaceCandidate {
-        guard place.category == .food else { return self }
+        let config = SuggestionConfig()
+        guard place.category == .food || (place.openingHours != nil && config.kindsThatClose.contains(place.kind)) else { return self }
         var candidate = self
-        let config = SuggestionConfig(), arrival = now.addingTimeInterval(timeAhead + detour / 2)
+        let arrival = now.addingTimeInterval(timeAhead + detour / 2)
         if let hours = place.openingHours { candidate.opening = OpeningHours(hours).state(at: arrival, margin: config.minimumOpenTime) }
-        candidate.isProbablyClosed = candidate.opening == .unknown && !config.unknownOpeningHours.contains(Calendar.current.component(.hour, from: arrival))
+        candidate.isProbablyClosed = place.category == .food && candidate.opening == .unknown && !config.unknownOpeningHours.contains(Calendar.current.component(.hour, from: arrival))
         return candidate
     }
 }

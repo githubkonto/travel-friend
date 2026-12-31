@@ -43,6 +43,14 @@ struct DemoRoadSource: RoadSource {
         })
         case .speedCameras: answer("TrafficSafetyCamera", [#"{"Id":"1","Bearing":200,"Geometry":{"WGS84":"POINT (14.672 58.290)"}}"#])
         case .warnings: Data("[]".utf8)
+        case .restAreas: answer("Parking", [
+            #"{"Id":"1","Name":"Ombergsliden","OpenStatus":"open","OperationStatus":"inOperation","Geometry":{"WGS84":"POINT (14.7155 58.3450)"},"Equipment":[{"Type":"toilet"},{"Type":"picnicFacilities"},{"Type":"playground"}]}"#,
+            #"{"Id":"2","Name":"Tåkern","OpenStatus":"open","OperationStatus":"inOperation","Geometry":{"WGS84":"POINT (14.8355 58.4200)"},"Equipment":[{"Type":"toilet"},{"Type":"picnicFacilities"}]}"#])
+        case .ferries: answer("FerryRoute", [#"{"Id":1,"Name":"Demoleden","Geometry":{"WGS84":"POINT (14.960 58.4875)"}}"#])
+        case .departures: answer("FerryAnnouncement", (1...12).map { number in
+            #"{"Id":\#(number),"DepartureTime":"\#(Date(timeIntervalSince1970: ((Date.now.timeIntervalSince1970 / 1_200).rounded(.down) + Double(number)) * 1_200).formatted(.iso8601))","#
+                + #""FromHarbor":{"Name":"Borghamn"},"ToHarbor":{"Name":"Motala"},"Route":{"Id":1}}"#
+        })
         }
     }
 

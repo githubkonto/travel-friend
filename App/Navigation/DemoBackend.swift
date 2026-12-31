@@ -22,6 +22,11 @@ final class DemoBackend: NavigationBackend {
                       (58.398, 14.790), (58.420, 14.835), (58.446, 14.888), (58.470, 14.935), (58.505, 14.985), (58.538, 15.036)]
         path = RoutePath(coordinates: points.map { Coordinate(latitude: $0.0, longitude: $0.1) }, duration: 1)!
         path = RoutePath(coordinates: path.coordinates, duration: path.length / speed)!
+        // `-ferry YES` puts a made-up ferry on the road near Motala.
+        if UserDefaults.standard.bool(forKey: "ferry") {
+            let start = path.project(Coordinate(latitude: 58.480, longitude: 14.949)).distanceAlong
+            path.ferries = [start...(start + 1_800)]
+        }
         let turns: [(String, String?, String, Double)] = [
             ("depart", nil, "Väg 50", 0.36), ("turn", "right", "Riksväg 50", 0.16), ("roundabout", "straight", "Avfart 2 · Vadstenavägen", 0.18),
             ("turn", "left", "Slottsgatan", 0.17), ("turn", "slight right", "Motalavägen", 0.13)]
@@ -35,7 +40,8 @@ final class DemoBackend: NavigationBackend {
     func selectRoute(_ id: Int) async {}
     func clearPlan() {}
     func travelTime(to stops: [Stop]) async throws -> TimeInterval {
-        (path.length - traveled) / speed + Double(stops.count - 1) * 340
+        // A place is a bit off the road, a rest area beside it.
+        (path.length - traveled) / speed + stops.dropLast().reduce(0) { $0 + ($1.placeID == nil ? 90 : 340) }
     }
     /// The road stays the same, also with a stop.
     func updateStops(_ stops: [Stop]) async throws {}

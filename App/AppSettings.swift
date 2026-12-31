@@ -22,6 +22,15 @@ final class AppSettings {
     var spokenWarnings: Bool { didSet { store.set(spokenWarnings, forKey: "spokenWarnings") } }
     var cameraPictures: CameraPictures { didSet { store.set(cameraPictures.rawValue, forKey: "cameraPictures") } }
 
+    /// A sign when the car enters another municipality or county.
+    var showsBorders: Bool { didSet { store.set(showsBorders, forKey: "showsBorders") } }
+    /// Suggests a rest area after a long time without a pause.
+    var suggestsPause: Bool { didSet { store.set(suggestsPause, forKey: "suggestsPause") } }
+    /// Shows fast chargers.
+    var electricCar: Bool { didSet { store.set(electricCar, forKey: "electricCar") } }
+    /// Tells about serious things on the road while another app is on screen.
+    var notifications: Bool { didSet { store.set(notifications, forKey: "notifications") } }
+
     /// How much of the trip to show while driving. Changed by tapping the trip bar.
     var tripOverview: TripOverview { didSet { store.set(tripOverview.rawValue, forKey: "tripOverview") } }
 
@@ -41,7 +50,7 @@ final class AppSettings {
         ["upcomingTurns": upcomingTurns, "categories": categories.map(\.rawValue).sorted(), "fastFood": fastFood, "liveSuggestions": liveSuggestions, "voice": voice,
          "spokenSuggestions": spokenSuggestions, "roadWarnings": roadWarnings, "speedCameraWarnings": speedCameraWarnings,
          "speedSignal": speedSignal, "spokenWarnings": spokenWarnings, "cameraPictures": cameraPictures.rawValue,
-         "tripOverview": tripOverview.rawValue]
+         "tripOverview": tripOverview.rawValue, "showsBorders": showsBorders, "suggestsPause": suggestsPause, "electricCar": electricCar, "notifications": notifications]
     }
 
     @ObservationIgnored private let store: UserDefaults
@@ -59,6 +68,10 @@ final class AppSettings {
         speedCameraWarnings = store.isOn("speedCameraWarnings")
         speedSignal = store.isOn("speedSignal")
         spokenWarnings = store.isOn("spokenWarnings")
+        showsBorders = store.isOn("showsBorders")
+        suggestsPause = store.isOn("suggestsPause")
+        electricCar = store.bool(forKey: "electricCar")
+        notifications = store.bool(forKey: "notifications")
         cameraPictures = store.string(forKey: "cameraPictures").flatMap(CameraPictures.init) ?? .always
         tripOverview = store.string(forKey: "tripOverview").flatMap(TripOverview.init) ?? .figures
     }

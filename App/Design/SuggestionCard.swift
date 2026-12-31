@@ -28,13 +28,13 @@ struct SuggestionCard<Picture: View>: View {
                         .minimumScaleFactor(0.75)
                     Text(distanceAndDetour)
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     OpeningText(candidate: candidate)
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(candidate.opening.isOpen ? AnyShapeStyle(scheme == .dark ? Theme.openAtNight : Theme.open) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(candidate.opening.isOpen ? AnyShapeStyle(scheme == .dark ? Theme.openAtNight : Theme.open) : AnyShapeStyle(Theme.muted))
                         .monospacedDigit()
                 }
                 Spacer(minLength: 0)
@@ -80,7 +80,7 @@ struct PlaceSymbolTile: View {
     }
 }
 
-private extension View {
+extension View {
     func driveButton(fill: Color, text: Color) -> some View {
         font(.system(size: 20, weight: .bold))
             .foregroundStyle(text)

@@ -28,6 +28,9 @@ public struct TripMark: Identifiable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
         case stop(String)
         case incident(RoadIncident.Kind, isSerious: Bool)
+        case ferry
+        case restArea
+        case charger
         case camera
         case speedCamera
 
@@ -36,9 +39,11 @@ public struct TripMark: Identifiable, Hashable, Sendable {
             switch self {
             case .stop: 0
             case .incident(_, isSerious: true): 1
-            case .incident: 2
-            case .camera: 3
-            case .speedCamera: 4
+            case .ferry: 2
+            case .incident: 3
+            case .restArea, .charger: 4
+            case .camera: 5
+            case .speedCamera: 6
             }
         }
     }
@@ -60,6 +65,9 @@ public extension TripProgress {
         var marks = stops.enumerated().map { TripMark(id: "stop\($0.offset)", kind: .stop($0.element.name), start: beforeRoute + $0.element.start) }
         marks += overview.cameras.map { TripMark(id: "camera\($0.item.id)-\($0.pass)", kind: .camera, start: beforeRoute + $0.start) }
         marks += overview.speedCameras.map { TripMark(id: "speed\($0.item.id)-\($0.pass)", kind: .speedCamera, start: beforeRoute + $0.start) }
+        marks += overview.ferries.map { TripMark(id: "ferry\($0.item.id)", kind: .ferry, start: beforeRoute + $0.start) }
+        marks += overview.restAreas.filter { $0.item.isOpen && !$0.item.isAcross }.map { TripMark(id: "rest\($0.item.id)", kind: .restArea, start: beforeRoute + $0.start) }
+        marks += overview.chargers.map { TripMark(id: "charger\($0.item.id)", kind: .charger, start: beforeRoute + $0.start) }
         marks = marks.filter { $0.start > driven }
         // A road work is not passed until its end.
         marks += overview.incidents.filter { beforeRoute + $0.end > driven }.map {
