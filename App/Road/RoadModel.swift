@@ -28,7 +28,7 @@ final class RoadModel {
 
     var isAvailable: Bool { source != nil }
 
-    @ObservationIgnored let config = SuggestionConfig()
+    @ObservationIgnored let config: SuggestionConfig
     @ObservationIgnored private let source: (any RoadSource)?
     @ObservationIgnored private var info = RoadInfo()
     @ObservationIgnored private var fetchedAt: [RoadFeed: Date] = [:]
@@ -42,12 +42,15 @@ final class RoadModel {
     @ObservationIgnored private var speedWatch = SpeedCameraWatch()
     @ObservationIgnored private var borderWatch = BorderWatch()
     @ObservationIgnored private var borderSince: TimeInterval = 0
+    /// Crossed while the app was hidden.
+    @ObservationIgnored private var borderToShow: (crossing: BorderWatch.Crossing, since: TimeInterval)?
     @ObservationIgnored private var roadside: Roadside?
     @ObservationIgnored let notifier = RoadNotifier()
 
     /// - Parameter roadside: The file with borders, chargers and harbors.
-    init(source: (any RoadSource)?, roadside file: URL? = nil) {
+    init(source: (any RoadSource)?, roadside file: URL? = nil, config: SuggestionConfig = .init()) {
         self.source = source
+        self.config = config
         guard let file else { return }
         Task {
             roadside = await Task.detached(priority: .utility) { try? Roadside(Data(contentsOf: file)) }.value
@@ -94,6 +97,7 @@ final class RoadModel {
         speedWatch = SpeedCameraWatch(config: config)
         borderWatch = BorderWatch(config: config)
         border = nil
+        borderToShow = nil
         notice = nil; weather = nil; speedCamera = nil
         notifier.clear()
     }
@@ -287,15 +291,30 @@ final class RoadModel {
 
     private func updateBorder(_ moment: Moment, _ path: RoutePath, _ settings: AppSettings) {
         if border != nil, moment.now - borderSince >= config.borderDuration || !settings.showsBorders { border = nil }
-        guard let roadside, settings.showsBorders else { return }
+        guard let roadside, settings.showsBorders else {
+            borderToShow = nil
+            return
+        }
+        if moment.isOnScreen, let waiting = borderToShow {
+            borderToShow = nil
+            if moment.now - waiting.since <= config.borderPatience { show(waiting.crossing, at: moment.now) }
+        }
         let here = roadside.municipality(at: moment.vehicle.coordinate)
         guard here != borderWatch.current else { return }
         let ahead = stride(from: config.borderStep, through: config.borderAhead, by: config.borderStep)
             .map { roadside.municipality(at: path.coordinate(at: min(path.length, position + $0))) }
         guard let crossing = borderWatch.update(here: here, ahead: ahead) else { return }
+        borderToShow = nil
+        if moment.isOnScreen { show(crossing, at: moment.now) } else {
+            TripLog.write("borderHidden", ["to": crossing.municipality.id])
+            borderToShow = (crossing, moment.now)
+        }
+    }
+
+    private func show(_ crossing: BorderWatch.Crossing, at now: TimeInterval) {
         TripLog.write("border", ["to": crossing.municipality.id, "county": crossing.entersCounty])
         border = crossing
-        borderSince = moment.now
+        borderSince = now
     }
 
     /// Fetches pictures ahead of time, so a card never opens with an empty frame.

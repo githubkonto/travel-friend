@@ -10,11 +10,13 @@ private extension PlaceCandidate {
     /// Food, museums and the like are only worth a stop when they are open on arrival.
     func withOpening(now: Date) -> PlaceCandidate {
         let config = SuggestionConfig()
-        guard place.category == .food || (place.openingHours != nil && config.kindsThatClose.contains(place.kind)) else { return self }
+        let isFood = place.category == .food
+        guard isFood || config.kindsThatClose.contains(place.kind) else { return self }
         var candidate = self
         let arrival = now.addingTimeInterval(timeAhead + detour / 2)
         if let hours = place.openingHours { candidate.opening = OpeningHours(hours).state(at: arrival, margin: config.minimumOpenTime) }
-        candidate.isProbablyClosed = place.category == .food && candidate.opening == .unknown && !config.unknownOpeningHours.contains(Calendar.current.component(.hour, from: arrival))
+        let likely = isFood ? config.unknownOpeningHours : config.unknownVisitingHours
+        candidate.isProbablyClosed = candidate.opening == .unknown && !likely.contains(Calendar.current.component(.hour, from: arrival))
         return candidate
     }
 }

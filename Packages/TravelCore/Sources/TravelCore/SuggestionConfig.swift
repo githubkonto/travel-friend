@@ -36,6 +36,8 @@ public struct SuggestionConfig: Sendable, Equatable {
 
     /// Places that are only worth a stop when they are open. A castle or a church can be seen from outside.
     public var kindsThatClose: Set<String> = ["museum", "gallery", "zoo", "theme_park", "aquarium", "water_park", "adventure_park", "miniature_golf"]
+    /// With unknown opening hours, those places are only suggested when the car arrives within these hours of the day.
+    public var unknownVisitingHours = 10..<17
 
     // Pause
     /// Standing still this long is a pause.
@@ -86,6 +88,8 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var borderAhead: Double = 2_000
     public var borderStep: Double = 200
     public var borderDuration: TimeInterval = 10
+    /// A border crossed while the app is hidden is shown when the app comes back, if that is within this time.
+    public var borderPatience: TimeInterval = 60
 
     // Road information
     /// Points further than this from the route belong to another road.

@@ -73,6 +73,19 @@ struct OpeningHoursTests {
         #expect(state("PH 10:00-12:00", date(12, 30, 11)) == .closed)
     }
 
+    @Test func anEveNeverOpensWhatIsUsuallyClosed() {
+        // New Year's Eve 2026 is a Thursday.
+        #expect(state("Mo-Th 12:00-15:00", date(12, 31, 7, 26)) == .closed)
+        #expect(state("Mo-Th 12:00-15:00", date(12, 31, 13)) == .unknown)
+        #expect(state("Mo-Th 12:00-15:00", date(12, 31, 14, 45), margin: 1_800) == .closed)
+        #expect(state("Mo-We 12:00-15:00", date(12, 31, 13)) == .closed)
+        #expect(state("Jun-Aug 11:00-21:00", date(12, 24, 12)) == .closed)
+        #expect(state("Th 16:00+", date(12, 31, 18)) == .unknown)
+        #expect(state("Mo-Th 12:00-15:00; Dec 31 10:00-12:00", date(12, 31, 11)).isOpen, "stated for the day")
+        #expect(state("Mo-Fr 12:00-15:00", date(12, 25, 7)) == .unknown, "a holiday may have other hours")
+        #expect(state("sunrise-sunset", date(12, 31, 7)) == .unknown)
+    }
+
     @Test func whatIsNotUnderstoodIsUnknown() {
         for text in ["", "Helger, sommartid.", "\"Sorry, we are closed\"", "sunrise-sunset", "Mo[1] 10:00-12:00", "week 1-10 Mo 10:00-12:00", "SH Mo 10:00-12:00", "Mo-Fr", "10-18", "Mo 25:99-30:00"] {
             #expect(state(text, date(12, 30, 11)) == .unknown, "\(text)")

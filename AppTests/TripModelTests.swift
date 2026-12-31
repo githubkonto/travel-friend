@@ -60,6 +60,9 @@ private final class FakeBackend: NavigationBackend {
         store.set(false, forKey: "voice")
         trip = TripModel(backend: backend, settings: AppSettings(store: store),
                          database: Bundle.main.url(forResource: "places", withExtension: "sqlite"))
+        // An ordinary Wednesday at noon, since the time decides which places are suggested.
+        let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: 12))!
+        trip.clock = { noon }
     }
 
     private func wait(_ condition: () -> Bool) async throws {
@@ -473,7 +476,7 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         settings.liveSuggestions = false
         settings.roadWarnings = false
         return TripModel(backend: backend, settings: settings, database: Bundle.main.url(forResource: "places", withExtension: "sqlite"),
-                         road: RoadModel(source: source, roadside: Bundle.main.url(forResource: "roadside", withExtension: "json")), config: config)
+                         road: RoadModel(source: source, roadside: Bundle.main.url(forResource: "roadside", withExtension: "json"), config: config), config: config)
     }
 
     @Test func detailsAreShownOnlyWhileDrivingAndGoAwayWhenClosed() async throws {
@@ -547,6 +550,27 @@ private final class FakeRoadSource: RoadSource, @unchecked Sendable {
         #expect(trip.road.border?.municipality.name == "Vadstena kommun" && trip.road.border?.entersCounty == false)
         settings.showsBorders = false
         try await wait { trip.road.border == nil }
+    }
+
+    @Test(arguments: [60.0, 0.5]) func aBorderCrossedWhileHiddenIsShownOnlyIfItWasJustNow(patience: Double) async throws {
+        let trip = quietTrip { $0.borderPatience = patience }
+        await trip.plan(to: motala)
+        trip.startTrip()
+        backend.drive()
+        try await wait { trip.road.weather != nil }
+        try await Task.sleep(for: .seconds(1.2))
+        trip.isOnScreen = { false }
+        backend.drive(traveled: backend.path.project(Coordinate(latitude: 58.43, longitude: 14.86)).distanceAlong)
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(trip.road.border == nil, "nobody would see it")
+        trip.isOnScreen = { true }
+        if patience > 10 {
+            try await wait { trip.road.border != nil }
+            #expect(trip.road.border?.municipality.name == "Vadstena kommun")
+        } else {
+            try await Task.sleep(for: .seconds(2.2))
+            #expect(trip.road.border == nil, "too long ago")
+        }
     }
 
     @Test func chargersAreOnlyForElectricCars() async throws {

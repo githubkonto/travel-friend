@@ -66,20 +66,23 @@ public struct OpeningHours: Sendable {
     public func state(at date: Date, margin: TimeInterval = 0, calendar: Calendar = .current) -> Opening {
         if isAlways { return .always }
         let midnight = calendar.startOfDay(for: date)
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: midnight), let today = times(on: midnight, calendar) else { return .unknown }
+        // The usual hours say nothing sure about a holiday. On an eve places close early or stay closed, but do not open when they usually are closed.
+        let isEve = SwedishHolidays.isEve(midnight, calendar: calendar)
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: midnight), let (today, isSure) = times(on: midnight, calendar), isSure || isEve else { return .unknown }
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0), needed = Int(margin / 60)
         // Early in the morning a place may still be open since the evening before.
-        let late = (times(on: yesterday, calendar) ?? []).compactMap { time in time.to.map { (from: time.from - 1440, to: Optional($0 - 1440)) } }
+        let before = times(on: yesterday, calendar).flatMap { $0.isSure ? $0.times : nil } ?? []
+        let late = before.compactMap { time in time.to.map { (from: time.from - 1440, to: Optional($0 - 1440)) } }
         for time in today + late where time.from <= minute {
-            guard let end = time.to else { return .open(until: nil) }
-            if minute + needed <= end, minute < end { return .open(until: calendar.date(byAdding: .minute, value: end, to: midnight)) }
+            guard let end = time.to else { return isSure ? .open(until: nil) : .unknown }
+            if minute + needed <= end, minute < end { return isSure ? .open(until: calendar.date(byAdding: .minute, value: end, to: midnight)) : .unknown }
         }
         return .closed
     }
 
-    /// Opening times on a day. Empty when closed, nil when not known.
-    private func times(on day: Date, _ calendar: Calendar) -> [(from: Int, to: Int?)]? {
+    /// Opening times on a day. Empty when closed, nil when not known. Not sure when they are the usual ones on a holiday or an eve.
+    private func times(on day: Date, _ calendar: Calendar) -> (times: [(from: Int, to: Int?)], isSure: Bool)? {
         guard let rules else { return nil }
         let parts = calendar.dateComponents([.month, .day, .weekday], from: day)
         let date = Day(month: parts.month ?? 1, day: parts.day ?? 1), weekday = ((parts.weekday ?? 1) + 5) % 7
@@ -96,7 +99,7 @@ public struct OpeningHours: Sendable {
             if isForHoliday || rule.isSingleDay { isSure = true }
             if rule.adds, let times = rule.times, let before = result { result = before + times } else { result = rule.times }
         }
-        return isSure ? result : nil
+        return result.map { ($0, isSure) }
     }
 
     // MARK: Reading

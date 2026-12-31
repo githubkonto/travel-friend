@@ -180,7 +180,9 @@ import Testing
             return Set(try CorridorSearch(store: store).candidates(along: northRoute(), now: now).filter { SuggestionRanker().isWorthwhile($0, minimum: 0.4) }.map(\.id))
         }
         #expect(try listed(at: 12) == [1, 2, 3])
-        #expect(try listed(at: 20) == [2, 3], "nothing is known about the hours of the third")
+        #expect(try listed(at: 10) == [2, 3], "before eleven, and nothing is known about the hours of the third")
+        #expect(try listed(at: 7) == [2], "too early for a museum with unknown hours")
+        #expect(try listed(at: 20) == [2])
     }
 
     @Test func searchReadsHoursAndLeavesFastFoodOut() throws {

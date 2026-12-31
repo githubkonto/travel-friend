@@ -125,7 +125,7 @@ def summarise(path, places):
 
     out("\n-- Suggestions and warnings")
     for l in of(lines, "suggested", "accepted", "suggestionClosed", "suggestionExpired", "speedCamera", "signal", "notice", "noticeGone", "noticeClosed", "notified", "reachedStop", "parked",
-                "pause", "pauseAccepted", "pauseClosed", "pauseTooFar", "border", "details"):
+                "pause", "pauseAccepted", "pauseClosed", "pauseTooFar", "border", "borderHidden", "details"):
         at, e = clock(l["t"]), l["e"]
         turn = f", next turn in {l['turnS']:.0f} s" if "turnS" in l else ""
         if e == "suggested": out(f"{at} suggested {l['name'] if places else l['id']}: {l['m'] / 1000:.1f} km and {l['s'] / 60:.1f} min ahead, detour {l['detourS'] / 60:.0f} min{'' if l['exact'] else ' (estimate)'}{turn}")
@@ -134,6 +134,7 @@ def summarise(path, places):
         elif e == "pause": out(f"{at} pause suggested after {l['drivenS'] / 60:.0f} min: {l['m'] / 1000:.1f} km ahead, detour {l['detourS']:.0f} s")
         elif e == "pauseTooFar": out(f"{at} rest area left out, detour {l['detourS']:.0f} s")
         elif e == "border": out(f"{at} border sign{' with county' if l['county'] else ''}" + (f" {l['to']}" if places else ""))
+        elif e == "borderHidden": out(f"{at} border crossed while hidden" + (f" {l['to']}" if places else ""))
         elif e == "details": out(f"{at} trip details shown: moving {l['moving'] / 60:.0f} min, standing {l['standing'] / 60:.0f} min, {l.get('late', 0) / 60:+.0f} min against the forecast")
         elif e == "notified": out(f"{at} notification {l['key'].split('-')[0]}")
         elif e == "noticeGone": out(f"{at} notice {l['key'].split('-')[0]} gone {l['m']:.0f} m before it")

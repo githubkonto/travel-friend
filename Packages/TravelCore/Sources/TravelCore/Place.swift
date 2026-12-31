@@ -48,9 +48,9 @@ public struct PlaceCandidate: Identifiable, Hashable, Sendable {
     public var detour: TimeInterval
     /// False until the routing service has confirmed the detour. Show "ca".
     public var detourIsExact: Bool
-    /// Whether it is open on arrival. Worked out for food, and for museums and the like with known hours.
+    /// Whether it is open on arrival. Worked out for food, museums and the like.
     public var opening = Opening.unknown
-    /// The hours are unknown, and at this time of day it is probably closed. Only worked out for food.
+    /// The hours are unknown, and at this time of day it is probably closed. Worked out for food, museums and the like.
     public var isProbablyClosed = false
 
     public var id: Int64 { place.id }
