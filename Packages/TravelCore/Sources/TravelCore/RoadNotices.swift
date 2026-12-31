@@ -87,12 +87,13 @@ public struct RoadNoticeScheduler: Sendable {
         }
         let turnIsClose = s.timeToTurn.map { $0 < config.turnMargin } ?? false
         if let current = active {
-            let stays = current.isUrgent ? s.warnings && s.now - shownAt < config.roadNoticeDuration : s.pictures && !s.isBusy
-            active = stays && !turnIsClose ? current.updated(from: overview) : nil
+            // A picture is about the road right here, so it stays through a turn. The turn itself is shown above it.
+            let stays = current.isUrgent ? s.warnings && !turnIsClose && s.now - shownAt < config.roadNoticeDuration : s.pictures && !s.isBusy
+            active = stays ? current.updated(from: overview) : nil
             if let shown = active {
                 if shown.end < s.position { active = nil }
                 // A warning takes the place of a picture, which comes back if the camera is still ahead.
-                else if shown.isUrgent || urgent(s, overview) == nil { return shown }
+                else if shown.isUrgent || turnIsClose || urgent(s, overview) == nil { return shown }
             }
             active = nil
         }

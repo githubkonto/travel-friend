@@ -50,6 +50,8 @@ public struct PlaceCandidate: Identifiable, Hashable, Sendable {
     public var detourIsExact: Bool
     /// Whether it is open on arrival. Only worked out for food.
     public var opening = Opening.unknown
+    /// The hours are unknown, and at this time of day it is probably closed. Only worked out for food.
+    public var isProbablyClosed = false
 
     public var id: Int64 { place.id }
 

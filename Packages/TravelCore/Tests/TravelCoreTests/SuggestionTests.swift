@@ -147,6 +147,29 @@ import Testing
         #expect(SuggestionRanker().top(12, of: town + [food(20, ahead: 40_000)]).count == 2)
     }
 
+    @Test func unknownHoursAreOnlySuggestedInTheDaytime() throws {
+        var known = place(1, 58.05, 15, score: 0.5, category: .food), unknown = known
+        known.openingHours = "24/7"
+        unknown.id = 2
+        let sight = place(3, 58.05, 15, score: 0.5)
+        let store = try makeStore([known, unknown, sight]), route = northRoute()
+        func suggested(at hour: Int, _ minute: Int = 0) throws -> Set<Int64> {
+            let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: hour, minute: minute))!
+            let corridor = try CorridorSearch(store: store).candidates(along: route, now: now)
+            let ahead = try AheadSearch(store: store).candidates(from: Coordinate(latitude: 58, longitude: 15), course: 0, speed: 25, now: now)
+            let ranker = SuggestionRanker()
+            let ids = Set(corridor.filter(ranker.isWorthwhileLive).map(\.id))
+            #expect(ids == Set(ahead.filter(ranker.isWorthwhileLive).map(\.id)), "with and without a route")
+            return ids
+        }
+        #expect(try suggested(at: 12) == [1, 2, 3])
+        #expect(try suggested(at: 8) == [1, 2, 3])
+        #expect(try suggested(at: 19) == [1, 2, 3])
+        #expect(try suggested(at: 19, 59) == [1, 3], "it is after eight on arrival")
+        #expect(try suggested(at: 23, 17) == [1, 3])
+        #expect(try suggested(at: 6) == [1, 3])
+    }
+
     @Test func searchReadsHoursAndLeavesFastFoodOut() throws {
         var open = place(1, 58.2, 15, score: 0.1, category: .food), closed = open, fast = open
         open.openingHours = "24/7"
@@ -154,7 +177,9 @@ import Testing
         fast.id = 3; fast.isFastFood = true
         let store = try makeStore([open, closed, fast])
         let search = CorridorSearch(store: store)
-        let found = try search.candidates(along: northRoute(), minimumScore: 0.4)
+        // An ordinary Wednesday: around holidays the hours are not trusted.
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: 12))!
+        let found = try search.candidates(along: northRoute(), minimumScore: 0.4, now: now)
         #expect(found.map(\.id) == [1, 2])
         #expect(found.map(\.opening) == [.always, .closed])
         #expect(try search.candidates(along: northRoute(), fastFood: true).count == 3)

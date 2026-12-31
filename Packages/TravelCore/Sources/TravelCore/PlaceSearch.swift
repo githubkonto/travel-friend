@@ -9,9 +9,11 @@ public func estimatedDetour(offset: Double) -> TimeInterval {
 private extension PlaceCandidate {
     /// Food is only worth a stop when it is open on arrival.
     func withOpening(now: Date) -> PlaceCandidate {
-        guard place.category == .food, let hours = place.openingHours else { return self }
+        guard place.category == .food else { return self }
         var candidate = self
-        candidate.opening = OpeningHours(hours).state(at: now.addingTimeInterval(timeAhead + detour / 2), margin: SuggestionConfig().minimumOpenTime)
+        let config = SuggestionConfig(), arrival = now.addingTimeInterval(timeAhead + detour / 2)
+        if let hours = place.openingHours { candidate.opening = OpeningHours(hours).state(at: arrival, margin: config.minimumOpenTime) }
+        candidate.isProbablyClosed = candidate.opening == .unknown && !config.unknownOpeningHours.contains(Calendar.current.component(.hour, from: arrival))
         return candidate
     }
 }

@@ -371,14 +371,16 @@ struct RoadNoticeTests {
         #expect(s.update(at(16, 5_020), overview: o) == .camera(o.cameras[1]))
     }
 
-    @Test func aPictureGivesWayToATurnAndComesBack() {
+    @Test func aPictureDoesNotOpenBeforeATurnButStaysThroughIt() {
         let o = cameras(5_000)
         var s = RoadNoticeScheduler()
         #expect(s.update(at(0, 4_050, turn: 27), overview: o) == nil, "it would only flash by")
         #expect(s.update(at(0, 4_050, turn: 40), overview: o) != nil)
         #expect(s.update(at(20, 4_450, turn: 20), overview: o) != nil)
-        #expect(s.update(at(21, 4_470, turn: 19), overview: o) == nil)
-        #expect(s.update(at(40, 4_800, turn: 200), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(21, 4_470, turn: 19), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(40, 4_800, turn: 1), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(50, 5_000, turn: 200), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(51, 5_020, turn: 199), overview: o) == nil, "passed")
         // With the camera almost beside the car there is no point.
         s.reset()
         #expect(s.update(at(0, 4_900), overview: o) == nil)
@@ -392,6 +394,16 @@ struct RoadNoticeTests {
         #expect(s.update(at(5, 4_100), overview: o) == .incident(o.incidents[0]))
         #expect(s.update(at(19, 4_380), overview: o) == .incident(o.incidents[0]))
         #expect(s.update(at(20, 4_400), overview: o) == .camera(o.cameras[0]))
+    }
+
+    @Test func aWarningWaitsForTheTurnWhileThePictureStays() {
+        var o = cameras(5_000)
+        var s = RoadNoticeScheduler()
+        #expect(s.update(at(0, 4_000, turn: 40), overview: o) == .camera(o.cameras[0]))
+        o.incidents = [on(incident("a", []), 9_000)]
+        #expect(s.update(at(25, 4_500, turn: 15), overview: o) == .camera(o.cameras[0]))
+        #expect(s.update(at(41, 4_800, turn: 300), overview: o) == .incident(o.incidents[0]))
+        #expect(s.update(at(45, 4_880, turn: 10), overview: o) == nil, "a warning still gives way to a turn")
     }
 
     @Test func aPictureGivesWayToASuggestion() {

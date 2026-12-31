@@ -22,9 +22,9 @@ public struct SuggestionRanker: Sendable {
             && isWorthwhile(candidate, minimum: config.minimumLiveScore)
     }
 
-    /// Good enough to suggest, and not closed on arrival.
+    /// Good enough to suggest, and neither closed nor probably closed on arrival.
     func isWorthwhile(_ candidate: PlaceCandidate, minimum: Double) -> Bool {
-        candidate.opening != .closed && merit(of: candidate) >= minimum
+        candidate.opening != .closed && !candidate.isProbablyClosed && merit(of: candidate) >= minimum
     }
 
     /// Leaves out food places that are worse than one a little further ahead, since only one of them will be suggested.

@@ -123,13 +123,12 @@ private final class FakeBackend: NavigationBackend {
         trip.clock = { noon }
         await trip.plan(to: motala)
         try await wait { trip.places.contains(where: \.opening.isOpen) }
-        let unwanted = trip.places.filter { $0.place.category != .food || $0.opening == .closed || $0.place.isFastFood }
+        let unwanted = trip.places.filter { $0.place.category != .food || $0.opening == .closed || $0.isProbablyClosed || $0.place.isFastFood }
         #expect(unwanted.isEmpty)
         trip.clock = { noon.addingTimeInterval(15 * 3_600) }
         await trip.plan(to: motala)
         try await Task.sleep(for: .seconds(1))
-        let open = trip.places.filter(\.opening.isOpen)
-        #expect(open.isEmpty)
+        #expect(trip.places.isEmpty, "neither closed places nor those with unknown hours")
     }
 
     @Test func drivenDistanceSurvivesANewRoute() async throws {

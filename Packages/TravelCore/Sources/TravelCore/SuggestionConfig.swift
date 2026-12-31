@@ -24,6 +24,8 @@ public struct SuggestionConfig: Sendable, Equatable {
     public var foodReach: Double = 2_000
     /// A place that closes sooner than this after arrival counts as closed.
     public var minimumOpenTime: TimeInterval = 30 * 60
+    /// Food with unknown opening hours is only suggested when the car arrives within these hours of the day.
+    public var unknownOpeningHours = 8..<20
     /// While driving. Few want to drive far for a coffee.
     public var maximumFoodDetour: TimeInterval = 6 * 60
     /// At most one food suggestion while driving per this distance, and one in the lists per the shorter one.
