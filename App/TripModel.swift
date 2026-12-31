@@ -35,7 +35,7 @@ final class TripModel {
     var isPassenger = false
 
     let settings: AppSettings
-    let backend: any NavigationBackend
+    private let backend: any NavigationBackend
     let road: RoadModel
     /// Replaced in tests.
     @ObservationIgnored var isOnScreen = { UIApplication.shared.applicationState != .background }

@@ -3,6 +3,7 @@ import TravelCore
 
 struct HomeView: View {
     @Environment(TripModel.self) private var trip
+    @Environment(\.engine) private var engine
     @Environment(\.colorScheme) private var scheme
     @State private var isSearching = false
     @State private var showsSettings = false
@@ -38,7 +39,7 @@ struct HomeView: View {
             .panel(scheme)
         }
         .padding(Theme.spacing)
-        .sheet(isPresented: $isSearching) { SearchView() }
+        .sheet(isPresented: $isSearching) { if let engine { SearchView(search: engine.makeSearch()) } }
         .sheet(isPresented: $showsSettings) { SettingsView(settings: trip.settings) }
     }
 }

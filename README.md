@@ -19,6 +19,7 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 | Path | Contents |
 |---|---|
 | `App/` | The SwiftUI app. `App/Road/` downloads and shows road information |
+| `App/Navigation/` | Everything from the supplier of maps, routes and search. `NavigationEngine` chooses it when the app starts |
 | `Packages/TravelCore/` | Search, ranking, suggestion timing, turn times and road information. No Mapbox or UI |
 | `Tools/trip-log.py` | Fetches and summarises trip logs, see below |
 | `Tools/places/` | Builds the place database, see its README |

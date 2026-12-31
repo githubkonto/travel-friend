@@ -1,10 +1,10 @@
-import CoreLocation
 import SwiftUI
 import TravelCore
 
 @main
 struct TravelFriendApp: App {
     @State private var trip: TripModel?
+    private let engine: NavigationEngine?
     #if DEBUG
     private let reports = SystemReports(folder: TripLog.folder)
     #endif
@@ -13,19 +13,19 @@ struct TravelFriendApp: App {
         // The database is part of the app, so it is always there unless the build is broken.
         let database = Bundle.main.url(forResource: "places", withExtension: "sqlite")
         let settings = AppSettings()
-        var backend: (any NavigationBackend)?
+        var engine: NavigationEngine?
         var roadSource: (any RoadSource)? = RoadDownloader()
         #if DEBUG
         TripLog.shared = TripLog()
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-demo") {
-            backend = DemoBackend(pace: max(1, UserDefaults.standard.double(forKey: "pace")))
+            engine = .demo(pace: max(1, UserDefaults.standard.double(forKey: "pace")))
             roadSource = DemoRoadSource()
         } else if MapboxBackend.hasToken {
-            backend = MapboxBackend(simulatedFrom: Self.launchCoordinate("simulateFrom").map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) })
+            engine = .mapbox(simulatedFrom: Self.launchCoordinate("simulateFrom"))
         }
         #else
-        if MapboxBackend.hasToken { backend = MapboxBackend() }
+        if MapboxBackend.hasToken { engine = .mapbox() }
         #endif
         let road = RoadModel(source: roadSource, roadside: Bundle.main.url(forResource: "roadside", withExtension: "json"))
         var config = SuggestionConfig()
@@ -34,7 +34,8 @@ struct TravelFriendApp: App {
         let pauseAfter = UserDefaults.standard.double(forKey: "pauseAfter")
         if pauseAfter > 0 { config.pauseAfter = pauseAfter; config.pauseMinimumTimeLeft = 0 }
         #endif
-        let trip = backend.map { [config] in TripModel(backend: $0, settings: settings, database: database, road: road, config: config) }
+        self.engine = engine
+        let trip = engine.map { [config] in TripModel(backend: $0.backend, settings: settings, database: database, road: road, config: config) }
         _trip = State(initialValue: trip)
         #if DEBUG
         // `-clock 12:30` tells which places are open at that time today.
@@ -57,7 +58,7 @@ struct TravelFriendApp: App {
     var body: some Scene {
         WindowGroup {
             if let trip {
-                RootView().environment(trip)
+                RootView().environment(trip).environment(\.engine, engine)
             } else {
                 ContentUnavailableView("Kartnyckel saknas", systemImage: "key.slash",
                                        description: Text("Lägg in en publik Mapbox-nyckel i Config/Secrets.xcconfig och bygg om appen."))

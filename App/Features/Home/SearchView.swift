@@ -2,7 +2,7 @@ import ContactsUI
 import SwiftUI
 import TravelCore
 
-/// Chooses a destination among recent ones, contacts and everything Mapbox knows.
+/// Chooses a destination among recent ones, contacts and everything the search service knows.
 struct SearchView: View {
     @Environment(TripModel.self) private var trip
     @Environment(\.dismiss) private var dismiss
@@ -15,8 +15,10 @@ struct SearchView: View {
     @State private var asksToClear = false
     /// The contact whose address was not found, so the search shows what is similar.
     @State private var unclear: ContactHit?
-    @State private var search = DestinationSearch()
+    @State private var search: any DestinationSearch
     @FocusState private var focused: Bool
+
+    init(search: any DestinationSearch) { _search = State(initialValue: search) }
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
     private var recents: [Stop] {
