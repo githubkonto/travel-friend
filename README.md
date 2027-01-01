@@ -42,6 +42,12 @@ Preview suggestions along a rough route:
 swift run -c release --package-path Packages/TravelCore places-preview App/Resources/places.sqlite 15 8 59.33,18.07 58.75,17.0 58.41,15.62
 ```
 
+Compare routes from Stadia Maps and Mapbox between public places (the keys are in `Config/Secrets.xcconfig`; without `MAPBOX_TOKEN` only Stadia Maps is described):
+
+```
+STADIA_KEY=… MAPBOX_TOKEN=… swift run -c release --package-path Packages/TravelCore route-compare <folder for the answers> [-texts]
+```
+
 ## Road information
 
 Downloaded for the whole country and matched to the trip on the phone, so the route is never sent to Trafikverket or SMHI.

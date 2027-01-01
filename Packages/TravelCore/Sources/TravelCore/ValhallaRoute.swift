@@ -191,7 +191,7 @@ extension ValhallaRoute.Step {
         // "E 4, E 18: Sundsvall, Kista" is road numbers and then places.
         let signs = (step.destinations ?? "").components(separatedBy: ": ")
         self.init(maneuver: step.maneuver.type, modifier: step.maneuver.modifier, names: list(step.name, ";"),
-                  codes: list(step.ref, ";").filter { !ValhallaText.isDuplicate($0) }, destinations: list(signs.last, ","),
+                  codes: list(step.ref, ";").filter(ValhallaText.isOnSigns), destinations: list(signs.last, ","),
                   exitNumber: list(step.exits, ";").first, roundaboutExit: step.maneuver.exit, isFerry: step.mode == "ferry",
                   distance: step.distance, duration: step.duration,
                   announcements: (step.voiceInstructions ?? []).map {
