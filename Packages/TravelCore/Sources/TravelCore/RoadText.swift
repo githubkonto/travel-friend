@@ -4,7 +4,7 @@ import Foundation
 public enum RoadText {
     /// Minor county roads ("Z 605.02") and ramp numbers ("E 4.25") are never signposted. E is also the letter of
     /// Östergötland, so "E 919" is a county road: the only three-digit European road in Sweden is E265.
-    private static let unsigned = #"(?:\bE (?:\d{1,2}\.\d+|(?!265\b)\d{3,}(?:\.\d+)?)|\b(?!E )[A-ZÅÄÖ]{1,2} \d+(?:\.\d+)?)"#
+    static let unsigned = #"(?:\bE (?:\d{1,2}\.\d+|(?!265\b)\d{3,}(?:\.\d+)?)|\b(?!E )[A-ZÅÄÖ]{1,2} \d+(?:\.\d+)?)"#
 
     public static func isSigned(_ code: String) -> Bool {
         code.range(of: "^\(unsigned)$", options: .regularExpression) == nil

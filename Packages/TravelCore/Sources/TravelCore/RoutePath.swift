@@ -48,6 +48,25 @@ public struct RoutePath: Sendable {
         self.chunks = chunks
     }
 
+    /// Finds `ferries` from the steps of the route. They are measured a little differently from the line, so they are fitted to its length.
+    public mutating func markFerries(steps: [(distance: Double, isFerry: Bool)]) {
+        let total = steps.reduce(0) { $0 + $1.distance }
+        let scale = total > 0 ? length / total : 1
+        var position = 0.0
+        ferries = []
+        for step in steps {
+            let end = position + step.distance * scale
+            if step.isFerry, end > position {
+                if let last = ferries.last, position - last.upperBound < 50 {
+                    ferries[ferries.count - 1] = last.lowerBound...end
+                } else {
+                    ferries.append(position...end)
+                }
+            }
+            position = end
+        }
+    }
+
     /// Nearest point within a range of segments. Uses a local flat projection,
     /// which is accurate to well under a percent at the distances used here.
     func project(_ point: Coordinate, segments: Range<Int>) -> Projection {
