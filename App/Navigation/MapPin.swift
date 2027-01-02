@@ -10,6 +10,17 @@ struct MapPin {
     var image: UIImage
     /// The place, when it can be opened.
     var candidate: PlaceCandidate?
+    /// A stop of the trip, which must be seen also where it is crowded.
+    var isStop = false
+}
+
+extension MapPin {
+    /// A stop on the route, or the destination.
+    @MainActor static func stop(_ coordinate: Coordinate, isDestination: Bool) -> MapPin {
+        let name = isDestination ? "destination" : "stop"
+        return MapPin(id: "\(name)\(coordinate.latitude),\(coordinate.longitude)", coordinate: coordinate, imageName: name,
+                      image: PinImage.image(name, symbol: isDestination ? "flag.checkered" : "mappin", color: Color(red: 0.19, green: 0.42, blue: 0.97)), isStop: true)
+    }
 }
 
 extension TripMapContent {

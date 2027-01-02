@@ -127,4 +127,16 @@ public struct RoutePath: Sendable {
         return Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t,
                           longitude: a.longitude + (b.longitude - a.longitude) * t)
     }
+
+    /// The part of the line between two distances, for drawing.
+    public func points(from start: Double, to end: Double) -> [Coordinate] {
+        let start = max(0, start), end = min(length, end)
+        guard end > start else { return [] }
+        var i = segment(at: start) + 1, points = [coordinate(at: start)]
+        while i < coordinates.count, cumulative[i] < end {
+            if cumulative[i] > start { points.append(coordinates[i]) }
+            i += 1
+        }
+        return points + [coordinate(at: end)]
+    }
 }

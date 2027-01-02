@@ -37,3 +37,17 @@ import Testing
         #expect(abs(route.coordinate(at: 1e9).latitude - 59) < 1e-9)
     }
 }
+
+@Suite struct PathPointsTests {
+    @Test func cutsTheLineAtBothEnds() throws {
+        let corner = [(58.0, 15.0), (58.01, 15.0), (58.02, 15.0)].map { Coordinate(latitude: $0.0, longitude: $0.1) }
+        let path = try #require(RoutePath(coordinates: corner, duration: 1)), half = path.cumulative[1]
+        let part = path.points(from: half / 2, to: half * 1.5)
+        #expect(part.count == 3)
+        #expect(part[1] == corner[1])
+        #expect(abs(part[0].latitude - 58.005) < 1e-6 && abs(part[2].latitude - 58.015) < 1e-6)
+        #expect(path.points(from: -10, to: .infinity) == corner)
+        #expect(path.points(from: half, to: path.length) == Array(corner[1...]))
+        #expect(path.points(from: path.length, to: path.length).isEmpty)
+    }
+}

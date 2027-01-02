@@ -34,8 +34,9 @@ iPhone car navigation in Swedish that suggests places worth stopping for, along 
 Launch arguments in debug builds: `-demo` runs a scripted drive without Mapbox, with `-screen plan|detail|drive|explore`,
 `-pace <times faster>`, `-demoSpeed <km/h>` (the limit is 80) and `-landscape YES`. `-simulateFrom <lat,lon>` uses Mapbox with a simulated car, with `-goal <lat,lon>`
 and `-goalName <name>` for the destination. `-deadZone <from,to>` takes away the connection between those seconds of a trip, or from the start of the app when `<from>` is 0.
-`-engine stadia` tries MapLibre and Stadia Maps instead of Mapbox, with `STADIA_KEY` in `Config/Secrets.xcconfig`: only driving without a destination works, with the phone's own position
-(in the simulator `xcrun simctl location`). The choice is remembered until `-engine mapbox`. The trip log then has the number of map tiles each minute as `mapTraffic`.
+`-engine stadia` tries MapLibre and Stadia Maps instead of Mapbox, with `STADIA_KEY` in `Config/Secrets.xcconfig`. Everything but the search works, with the phone's own position
+(in the simulator `xcrun simctl location`) and guidance by `RouteFollower` in TravelCore. The choice is remembered until `-engine mapbox`. The trip log then has the number
+of map tiles and routes asked for as `mapTraffic`, each route as `routeRequest`, and how far the position is from the route as `match`.
 `-clock <12:30>` decides which places are open. `-pauseAfter <seconds>` suggests a pause early, and `-ferry YES` puts a ferry on the demo road. `-roadOffline YES` makes the road information of the demo unreachable.
 
 Preview suggestions along a rough route:

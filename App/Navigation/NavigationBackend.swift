@@ -66,7 +66,7 @@ enum NavigationEvent {
     /// A new route line, at the start, after rerouting or when stops change.
     case route(RoutePath)
     /// The car has left the route and a new one is being looked for (true), or that attempt has ended (false).
-    /// Attempts repeat about every second until one gives a new `route`.
+    /// Attempts repeat until one gives a new `route`, either as one long search or as a new one about every second.
     case rerouting(Bool)
     case spoken(String)
     case reachedStop

@@ -65,11 +65,14 @@ struct StadiaTripMap: UIViewRepresentable {
         let changesMode = state.follows != content.follows
         state.follows = content.follows
         if content.follows, changesMode || resumes { state.follow() }
-        if !content.follows, changesMode {
-            view.userTrackingMode = .none
-            view.minimumPitch = 0
+        if !content.follows {
+            if changesMode {
+                view.userTrackingMode = .none
+                view.minimumPitch = 0
+            }
+            if changesMode || resumes { state.showWholeRoute() }
         }
-        state.show(content.pins)
+        state.pins = content.pins
     }
 
     @MainActor final class Coordinator: NSObject {
@@ -80,11 +83,17 @@ struct StadiaTripMap: UIViewRepresentable {
         var isMoved = false
         var setMoved: (Bool) -> Void = { _ in }
         var select: (PlaceCandidate) -> Void = { _ in }
+        /// What the app wants to show. The stops of the route are added to them.
+        var pins: [MapPin] = [] { didSet { showPins() } }
         weak var delegate: (any MLNLocationManagerDelegate)?
         let credits = UILabel()
         private let backend: StadiaBackend
         private let asker = CLLocationManager()
         private var positions: AnyCancellable?
+        private var routes: AnyCancellable?
+        private var shownRoutes: StadiaBackend.ShownRoutes?
+        /// The line ahead is drawn in two parts, so that only a short one has to be changed for every position.
+        private var nearEnd = 0.0
         private var shown: [String: PinAnnotation] = [:]
         private var creditEdges: [NSLayoutConstraint] = []
         private var zoom: Double?
@@ -99,6 +108,9 @@ struct StadiaTripMap: UIViewRepresentable {
             credits.textColor = .secondaryLabel
             credits.backgroundColor = .systemBackground.withAlphaComponent(0.5)
             credits.translatesAutoresizingMaskIntoConstraints = false
+            routes = backend.shownRoutes.sink { [weak self] routes in
+                MainActor.assumeIsolated { self?.show(routes) }
+            }
         }
 
         func place(credits margin: CGPoint, in view: UIView) {
@@ -108,7 +120,10 @@ struct StadiaTripMap: UIViewRepresentable {
             NSLayoutConstraint.activate(creditEdges)
         }
 
-        func show(_ pins: [MapPin]) {
+        private func showPins() {
+            let pins = pins + (shownRoutes.map { routes in
+                routes.stops.enumerated().map { .stop($0.element, isDestination: $0.offset == routes.stops.count - 1) }
+            } ?? [])
             guard let view, Set(pins.map(\.id)) != Set(shown.keys) else { return }
             let wanted = Dictionary(pins.map { ($0.id, $0) }) { first, _ in first }
             let gone = shown.filter { wanted[$0.key] == nil }
@@ -119,19 +134,105 @@ struct StadiaTripMap: UIViewRepresentable {
             view.addAnnotations(new)
         }
 
+        // MARK: The route
+
+        private static let line = (near: "route-near", far: "route-far", others: "route-others")
+
+        private func show(_ routes: StadiaBackend.ShownRoutes?) {
+            shownRoutes = routes
+            drawRoutes()
+            showPins()
+            if follows == false, routes != nil {
+                showWholeRoute()
+                setMoved(false)
+            }
+        }
+
+        /// Called when there is another route, and when the map has loaded another style, which has no lines yet.
+        fileprivate func drawRoutes() {
+            guard let style = view?.style else { return }
+            addLayers(to: style)
+            let others = shownRoutes?.others.map { Self.shape(of: $0, from: 0, to: $0.length) } ?? []
+            (style.source(withIdentifier: Self.line.others) as? MLNShapeSource)?.shape = MLNMultiPolylineFeature(polylines: others.compactMap { $0 })
+            nearEnd = 0
+            drawLine(speed: 0)
+        }
+
+        /// The line begins at the car. What has been driven is not shown.
+        fileprivate func drawLine(speed: Double) {
+            guard let style = view?.style, let near = style.source(withIdentifier: Self.line.near) as? MLNShapeSource,
+                  let far = style.source(withIdentifier: Self.line.far) as? MLNShapeSource else { return }
+            guard let path = shownRoutes?.main else {
+                near.shape = nil
+                far.shape = nil
+                return
+            }
+            // The arrow glides to its new place for a second, and the line must not begin ahead of it.
+            let position = max(0, (backend.progress?.position ?? 0) - speed * 1.2)
+            if nearEnd == 0 || nearEnd - position < 1_500 && nearEnd < path.length {
+                nearEnd = min(path.length, position + 4_000)
+                far.shape = Self.shape(of: path, from: nearEnd, to: path.length)
+            }
+            near.shape = Self.shape(of: path, from: position, to: nearEnd)
+        }
+
+        private static func shape(of path: RoutePath, from start: Double, to end: Double) -> MLNPolylineFeature? {
+            guard end > start else { return nil }
+            let points = path.points(from: start, to: end).map(\.clLocation)
+            return MLNPolylineFeature(coordinates: points, count: UInt(points.count))
+        }
+
+        /// Below the names of roads and places.
+        private func addLayers(to style: MLNStyle) {
+            guard style.source(withIdentifier: Self.line.near) == nil else { return }
+            let names = style.layers.first { $0 is MLNSymbolStyleLayer }
+            let isDark = scheme == .dark
+            let blue = UIColor(red: 0.19, green: 0.42, blue: 0.97, alpha: 1)
+            let edge = isDark ? UIColor(red: 0.05, green: 0.12, blue: 0.35, alpha: 1) : UIColor(red: 0.09, green: 0.24, blue: 0.65, alpha: 1)
+            let pale = UIColor(red: 0.47, green: 0.57, blue: 0.75, alpha: 1)
+            func add(_ name: String, _ source: MLNSource, _ color: UIColor, _ width: Double) {
+                let layer = MLNLineStyleLayer(identifier: name, source: source)
+                layer.lineColor = NSExpression(forConstantValue: color)
+                layer.lineCap = NSExpression(forConstantValue: "round")
+                layer.lineJoin = NSExpression(forConstantValue: "round")
+                layer.lineWidth = NSExpression(mglJSONObject: ["interpolate", ["linear"], ["zoom"], 6, width * 0.45, 12, width * 0.6, 17, width * 1.4])
+                if let names { style.insertLayer(layer, below: names) } else { style.addLayer(layer) }
+            }
+            // A line must keep its bends also far away, but not every point of them.
+            let sources = [Self.line.others, Self.line.far, Self.line.near].map { MLNShapeSource(identifier: $0, shape: nil, options: [.simplificationTolerance: 0.4]) }
+            for source in sources { style.addSource(source) }
+            add("route-others-line", sources[0], pale, 8)
+            // All edges first, so that no edge is drawn across the line where its two parts meet.
+            for source in sources.dropFirst() { add(source.identifier + "-edge", source, edge, 11) }
+            for source in sources.dropFirst() { add(source.identifier + "-line", source, blue, 8) }
+        }
+
+        func showWholeRoute() {
+            // Before it has a size the map cannot fit anything. It asks again when it has been laid out.
+            guard let view, let routes = shownRoutes, view.bounds.width > 0, view.bounds.height > 0 else { return }
+            let all = ([routes.main] + routes.others).flatMap(\.coordinates).map(\.clLocation)
+            // Looking straight down, which has to be set before the route can be fitted.
+            let camera = view.camera
+            camera.pitch = 0
+            camera.heading = 0
+            camera.centerCoordinate = all[0]
+            view.setCamera(camera, animated: false)
+            view.setVisibleCoordinates(all, count: UInt(all.count), edgePadding: padding, direction: 0, duration: 0, animationTimingFunction: nil)
+        }
+
         // MARK: Camera
 
-        /// Closer in town than on the motorway.
-        private static func zoom(speed: Double) -> Double {
-            let kmh = speed * 3.6
-            return max(14.6, min(16.8, 17.1 - kmh / 45))
+        /// Closer in town than on the motorway, and before a turn.
+        private func bestZoom(speed: Double) -> Double {
+            let kmh = speed * 3.6, usual = max(14.6, min(16.8, 17.1 - kmh / 45))
+            return backend.progress.map { $0.toTurn < 400 } ?? false ? max(15.6, usual) : usual
         }
 
         func follow() {
             guard let view else { return }
             guard let location = backend.locations.value else { return waitsForPosition = true }
             waitsForPosition = false
-            let zoom = Self.zoom(speed: location.speed)
+            let zoom = bestZoom(speed: location.speed)
             self.zoom = zoom
             // A new map starts at 0°, 0°. Gliding from there would download, and pay for, hundreds of tiles on the way.
             let center = CLLocation(latitude: view.centerCoordinate.latitude, longitude: view.centerCoordinate.longitude)
@@ -149,7 +250,7 @@ struct StadiaTripMap: UIViewRepresentable {
         /// Changes the zoom only when the speed has changed clearly, so that the map is calm.
         fileprivate func adjustZoom(speed: Double) {
             guard let view, view.userTrackingMode == .followWithCourse, let zoom else { return }
-            let wanted = Self.zoom(speed: speed)
+            let wanted = bestZoom(speed: speed)
             guard abs(wanted - zoom) > 0.4 else { return }
             self.zoom = wanted
             view.setZoomLevel(wanted, animated: true)
@@ -229,12 +330,18 @@ private final class CarView: MLNUserLocationAnnotationView {
 
 extension StadiaTripMap.Coordinator: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, imageFor annotation: any MLNAnnotation) -> MLNAnnotationImage? {
-        guard let pin = (annotation as? PinAnnotation)?.pin else { return nil }
+        guard let pin = (annotation as? PinAnnotation)?.pin, !pin.isStop else { return nil }
         return mapView.dequeueReusableAnnotationImage(withIdentifier: pin.imageName) ?? MLNAnnotationImage(image: pin.image, reuseIdentifier: pin.imageName)
     }
 
     func mapView(_ mapView: MLNMapView, viewFor annotation: any MLNAnnotation) -> MLNAnnotationView? {
-        annotation is MLNUserLocation ? CarView(annotation: annotation, reuseIdentifier: nil) : nil
+        if annotation is MLNUserLocation { return CarView(annotation: annotation, reuseIdentifier: nil) }
+        // Views lie above pictures, so a stop is never hidden by the places around it.
+        guard let pin = (annotation as? PinAnnotation)?.pin, pin.isStop else { return nil }
+        let view = MLNAnnotationView(annotation: annotation, reuseIdentifier: nil), picture = UIImageView(image: pin.image)
+        view.frame = picture.bounds
+        view.addSubview(picture)
+        return view
     }
 
     /// Leaves out the numbers of county roads, such as "C 693", which are not on signs.
@@ -245,6 +352,7 @@ extension StadiaTripMap.Coordinator: @preconcurrency MLNMapViewDelegate {
         for case let layer as MLNSymbolStyleLayer in style.layers where layer.identifier.contains("shield") {
             layer.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [layer.predicate, isSigned].compactMap { $0 })
         }
+        defer { drawRoutes() }
         guard scheme == .dark else { return }
         // The dark style is made for showing data on, and its roads are nearly as dark as the ground.
         for case let layer as MLNLineStyleLayer in style.layers where layer.identifier.hasPrefix("highway_") && !layer.identifier.hasSuffix("casing") {
@@ -265,8 +373,9 @@ extension StadiaTripMap.Coordinator: @preconcurrency MLNMapViewDelegate {
     /// The map goes on following after a pinch. Then the next change of speed would undo the zoom the user chose.
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
         let byHand: MLNCameraChangeReason = [.gesturePan, .gesturePinch, .gestureRotate, .gestureZoomIn, .gestureZoomOut, .gestureOneFingerZoom, .gestureTilt]
-        guard follows == true, !reason.isDisjoint(with: byHand), mapView.userTrackingMode != .none else { return }
-        mapView.userTrackingMode = .none
+        guard !reason.isDisjoint(with: byHand) else { return }
+        if follows == false { return setMoved(true) }
+        if mapView.userTrackingMode != .none { mapView.userTrackingMode = .none }
     }
 
     /// Where on the screen the car is: in the lower part of what nothing covers.
@@ -288,6 +397,7 @@ extension StadiaTripMap.Coordinator: @preconcurrency MLNLocationManager {
                 self.delegate?.locationManager(self, didUpdate: [location])
                 if self.waitsForPosition { self.follow() }
                 self.adjustZoom(speed: location.speed)
+                if self.backend.progress != nil { self.drawLine(speed: location.speed) }
                 self.readRoad(at: location)
             }
         }

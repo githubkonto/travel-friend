@@ -253,21 +253,10 @@ final class MapboxBackend: NavigationBackend {
     }
 
     private static func guidanceStep(_ step: RouteStep, next: RouteStep?, destination: String?) -> GuidanceStep {
-        var road = RoadText.road(names: step.names ?? [], codes: step.codes ?? [])
-        // Inside a roundabout there is no name; the road that matters is the one it leads to.
-        if [.takeRoundabout, .takeRotary].contains(step.maneuverType), let next {
-            road = RoadText.road(names: next.names ?? [], codes: next.codes ?? [])
+        func signs(_ step: RouteStep) -> GuidanceStep.Signs {
+            .init(names: step.names ?? [], codes: step.codes ?? [], towards: step.destinations ?? [], exit: step.exitIndex)
         }
-        let towards = (step.destinations ?? []).lazy.map(RoadText.clean).first { !$0.isEmpty }
-        if step.maneuverType == .arrive {
-            road = destination ?? ""
-        } else if let towards, step.maneuverType == .takeOffRamp || road.isEmpty {
-            road = road.isEmpty ? String(localized: "Mot \(towards)") : String(localized: "\(road) mot \(towards)")
-        }
-        if let exit = step.exitIndex {
-            road = road.isEmpty ? String(localized: "Avfart \(exit)") : String(localized: "Avfart \(exit) · \(road)")
-        }
-        return GuidanceStep(maneuver: step.maneuverType.rawValue, modifier: step.maneuverDirection?.rawValue, road: road,
-                            distance: step.distance, duration: step.expectedTravelTime)
+        return GuidanceStep(maneuver: step.maneuverType.rawValue, modifier: step.maneuverDirection?.rawValue, signs: signs(step), next: next.map(signs),
+                            destination: destination, distance: step.distance, duration: step.expectedTravelTime)
     }
 }
