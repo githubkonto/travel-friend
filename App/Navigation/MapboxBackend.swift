@@ -271,30 +271,3 @@ final class MapboxBackend: NavigationBackend {
                             distance: step.distance, duration: step.expectedTravelTime)
     }
 }
-
-@MainActor
-private final class PhoneLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
-    var onUpdate: ((CLLocation) -> Void)?
-    private let manager = CLLocationManager()
-
-    func start() {
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 10
-        manager.requestWhenInUseAuthorization()
-        manager.startUpdatingLocation()
-    }
-
-    func stop() { manager.stopUpdatingLocation() }
-
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        if let last = locations.last { onUpdate?(last) }
-    }
-
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
-}
-
-extension Coordinate {
-    init(_ c: CLLocationCoordinate2D) { self.init(latitude: c.latitude, longitude: c.longitude) }
-    var clLocation: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
-}

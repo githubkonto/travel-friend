@@ -37,6 +37,16 @@ struct NavigationEngine {
         let backend = DemoBackend(pace: pace)
         return NavigationEngine(backend: backend, makeSearch: { MapboxSearch() }, map: { _, _, _ in AnyView(DemoMap(path: backend.path)) })
     }
+
+    /// The trial of MapLibre and Stadia Maps, see map-migration.md. Start the app with `-engine stadia`.
+    /// Only driving without a destination works so far. nil without a key.
+    static func stadia() -> NavigationEngine? {
+        let key = Bundle.main.object(forInfoDictionaryKey: "StadiaKey") as? String ?? ""
+        guard !key.isEmpty else { return nil }
+        let backend = StadiaBackend()
+        return NavigationEngine(backend: backend, makeSearch: { NoSearch() },
+                                map: { AnyView(StadiaTripMap(backend: backend, key: key, content: $0, isMoved: $1, select: $2)) })
+    }
     #endif
 }
 

@@ -110,11 +110,8 @@ struct MapboxTripMap: UIViewRepresentable {
             state.overview = overview
             let hasCard = cardSpace != nil
             state.isWide = isWide
-            // Keeps the car clear of the banner, the trip bar and the suggestion, and routes clear of the list.
-            let line: CGFloat = overview == .line ? 18 : 0
-            let bottom: CGFloat = follows ? (isWide ? 130 : (cardSpace ?? 130) + line) : 580
-            view.viewportPadding = isWide ? (hasCard ? UIEdgeInsets(top: 110, left: 20, bottom: 110, right: 390) : UIEdgeInsets(top: 30, left: 400, bottom: 40, right: 40))
-                : UIEdgeInsets(top: follows ? 190 : 110, left: follows ? 20 : 40, bottom: bottom, right: follows ? 20 : 40)
+            let line = content.lineSpace, bottom = content.bottomSpace
+            view.viewportPadding = content.padding(isWide: isWide)
             // Without a route Mapbox centres the car and ignores the padding, which puts it behind the card on a turned phone.
             if let source = view.navigationCamera.viewportDataSource as? MobileViewportDataSource {
                 let movesCar = isWide && hasCard && content.isExploring
@@ -136,55 +133,14 @@ struct MapboxTripMap: UIViewRepresentable {
         } else if resumes, let routes = backend.plannedRoutes.value {
             state.show(routes, in: view)
         }
-        let roadside = content.restAreas.map { ("rest" + $0.id, $0.coordinate, PinImage.rest) } + content.chargers.map { ("charger" + $0.id, $0.coordinate, PinImage.charger) }
-        let ids = content.places.map { String($0.id) } + content.incidents.map(\.id) + roadside.map(\.0)
+        let pins = content.pins, ids = pins.map(\.id)
         guard state.shown != ids else { return }
         state.shown = ids
-        // The places come last, so that they are drawn on top.
-        state.pins?.annotations = roadside.map { id, coordinate, image in
-            var pin = PointAnnotation(id: id, coordinate: coordinate.clLocation)
-            pin.image = image
-            return pin
-        } + content.places.map { candidate in
-            var pin = PointAnnotation(id: String(candidate.id), coordinate: candidate.place.coordinate.clLocation)
-            pin.image = .init(image: PinImage.image(for: candidate.place), name: "place-\(candidate.place.category.rawValue)-\(candidate.place.kind)")
-            pin.tapHandler = { _ in select(candidate); return true }
-            return pin
-        } + content.incidents.compactMap { incident in
-            guard let start = incident.line.first else { return nil }
-            var pin = PointAnnotation(id: incident.id, coordinate: start.clLocation)
-            pin.image = .init(image: PinImage.image(for: incident.kind), name: "incident-\(incident.kind.rawValue)")
-            return pin
+        state.pins?.annotations = pins.map { pin in
+            var annotation = PointAnnotation(id: pin.id, coordinate: pin.coordinate.clLocation)
+            annotation.image = .init(image: pin.image, name: pin.imageName)
+            if let candidate = pin.candidate { annotation.tapHandler = { _ in select(candidate); return true } }
+            return annotation
         }
-    }
-}
-
-@MainActor private enum PinImage {
-    static var cache: [String: UIImage] = [:]
-
-    static var rest: PointAnnotation.Image { .init(image: image("rest", symbol: "parkingsign", color: RoadsideStyle.rest, size: 24), name: "rest") }
-    static var charger: PointAnnotation.Image { .init(image: image("charger", symbol: "bolt.fill", color: RoadsideStyle.charger, size: 24), name: "charger") }
-
-    static func image(for place: Place) -> UIImage {
-        image(place.category.rawValue + place.kind, symbol: PlaceKindStyle(place).symbol, color: place.category.color)
-    }
-
-    static func image(for kind: RoadIncident.Kind) -> UIImage {
-        image("incident" + kind.rawValue, symbol: RoadTexts.symbol(kind), color: RoadTexts.color(kind))
-    }
-
-    private static func image(_ key: String, symbol: String, color: Color, size: CGFloat = 34) -> UIImage {
-        if let known = cache[key] { return known }
-        let pin = Image(systemName: symbol)
-            .font(.system(size: size * 0.47, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(color, in: .circle)
-            .overlay { Circle().strokeBorder(.white, lineWidth: size > 30 ? 2.5 : 2) }
-        let renderer = ImageRenderer(content: pin)
-        renderer.scale = 3
-        let image = renderer.uiImage ?? UIImage()
-        cache[key] = image
-        return image
     }
 }

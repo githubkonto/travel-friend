@@ -21,7 +21,12 @@ struct TravelFriendApp: App {
         if arguments.contains("-demo") {
             engine = .demo(pace: max(1, UserDefaults.standard.double(forKey: "pace")))
             roadSource = DemoRoadSource()
+        } else if UserDefaults.standard.string(forKey: "engine") == "stadia" {
+            // Remembered, so that the trial can also be started from the home screen. `-engine mapbox` goes back.
+            UserDefaults.standard.set("stadia", forKey: "engine")
+            engine = .stadia()
         } else if MapboxBackend.hasToken {
+            UserDefaults.standard.removeObject(forKey: "engine")
             engine = .mapbox(simulatedFrom: Self.launchCoordinate("simulateFrom"))
         }
         #else

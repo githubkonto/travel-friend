@@ -114,6 +114,9 @@
     "%lld stopp på vägen" : {
 
     },
+    "© Stadia Maps © OpenMapTiles © OpenStreetMap" : {
+
+    },
     "Adress eller plats" : {
 
     },
@@ -581,9 +584,6 @@
     "Platser, kommungränser och snabbladdare: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen, rastplatser och färjor: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox." : {
 
     },
-    "Platser: © OpenStreetMaps bidragsgivare (ODbL). Fakta: Wikidata. Texter: svenska Wikipedia (CC BY-SA). Bilder: Wikimedia Commons, med upphovsperson på varje plats. Läget på vägen: Trafikverket. Vädervarningar: SMHI (CC BY). Karta och vägledning: Mapbox." : {
-
-    },
     "Platserna kunde inte läsas in" : {
 
     },
@@ -779,9 +779,6 @@
     "vägbana" : {
 
     },
-    "Vägbanans temperatur %@" : {
-
-    },
     "Vägbanans temperatur %@ här" : {
 
     },
@@ -849,9 +846,6 @@
 
     },
     "Vid behov" : {
-
-    },
-    "Vid behov visar bilder där vägen är kall eller hal, eller där något har hänt." : {
 
     },
     "vind" : {

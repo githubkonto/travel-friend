@@ -16,6 +16,8 @@ settings:
 packages:
   TravelCore: { path: Packages/TravelCore }
   MapboxNavigation: { url: https://github.com/mapbox/mapbox-navigation-ios.git, from: 3.37.1 }
+  # The trial of another supplier, see map-migration.md. Used in debug builds only.
+  MapLibre: { url: https://github.com/maplibre/maplibre-gl-native-distribution.git, exactVersion: 7.2.0 }
 targets:
   TravelFriend:
     type: application
@@ -25,6 +27,11 @@ targets:
       - package: TravelCore
       - package: MapboxNavigation
         product: MapboxNavigationCore
+      - package: MapLibre
+    settings:
+      configs:
+        # Only the trial in debug builds uses it.
+        Release: { STADIA_KEY: "" }
     info:
       path: App/Info.plist
       properties:
@@ -33,6 +40,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         MBXAccessToken: $(MAPBOX_PUBLIC_TOKEN)
         TrafikverketKey: $(TRAFIKVERKET_KEY)
+        StadiaKey: $(STADIA_KEY)
         UILaunchScreen: {}
         UIBackgroundModes: [location, audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
