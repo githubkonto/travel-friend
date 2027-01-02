@@ -19,6 +19,10 @@ public struct ValhallaRoute: Sendable {
         public var distance: Double
         public var duration: TimeInterval
         public var announcements: [Announcement]
+        /// Where the step begins, in meters along the path.
+        public var start = 0.0
+        /// How many pieces of the path the step has, when the answer tells.
+        var segments: Int?
     }
 
     public struct Announcement: Hashable, Sendable {
@@ -128,9 +132,25 @@ extension ValhallaRoute {
               var path = RoutePath(coordinates: line, duration: route.duration, speedLimits: limits) else { return nil }
         legs = route.legs.map { Leg(roads: $0.summary ?? "", steps: $0.steps.map(Step.init)) }
         path.markFerries(steps: legs.flatMap(\.steps).map { ($0.distance, $0.isFerry) })
+        Self.placeSteps(of: &legs, on: path)
         self.path = path
         distance = route.distance
         duration = route.duration
+    }
+
+    /// The steps are pieces of the path, so their places are exact. Without them the distances are fitted to the length of the path.
+    private static func placeSteps(of legs: inout [Leg], on path: RoutePath) {
+        let steps = legs.flatMap(\.steps), segments = steps.compactMap(\.segments)
+        let isExact = segments.count == steps.count && segments.reduce(0, +) == path.coordinates.count - 1
+        let total = steps.reduce(0) { $0 + $1.distance }, scale = total > 0 ? path.length / total : 1
+        var point = 0, position = 0.0
+        for leg in legs.indices {
+            for step in legs[leg].steps.indices {
+                legs[leg].steps[step].start = isExact ? path.cumulative[point] : min(position, path.length)
+                point += legs[leg].steps[step].segments ?? 0
+                position += legs[leg].steps[step].distance * scale
+            }
+        }
     }
 
     fileprivate struct Answer: Decodable {
@@ -174,6 +194,7 @@ extension ValhallaRoute {
             var mode: String
             var name, ref, destinations, exits: String?
             var maneuver: Maneuver
+            var geometry: String?
             var voiceInstructions: [Voice]?
         }
 
@@ -196,7 +217,9 @@ extension ValhallaRoute.Step {
                   distance: step.distance, duration: step.duration,
                   announcements: (step.voiceInstructions ?? []).map {
                       .init(distance: $0.distanceAlongGeometry, text: ValhallaText.spoken($0.announcement))
-                  }.filter { !$0.text.isEmpty })
+                  }.filter { !$0.text.isEmpty },
+                  // The line of an arrival is the same point twice, which the path only has once.
+                  segments: step.maneuver.type == "arrive" ? 0 : step.geometry.flatMap(decodePolyline).map { max(0, $0.count - 1) })
     }
 }
 
